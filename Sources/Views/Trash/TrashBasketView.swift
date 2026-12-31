@@ -20,59 +20,70 @@ struct TrashBasketView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if library.trashItems.isEmpty {
-                    emptyState
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
-                            safetyNoticeBanner
-
-                            if let success = library.deleteSuccessMessage {
-                                successBanner(success)
-                            }
-
-                            LazyVGrid(columns: columns, spacing: 4) {
-                                ForEach(library.trashItems) { item in
-                                    TrashThumbnailCell(
-                                        item: item,
-                                        onTapInspect: {
-                                            inspectedItem = item
-                                        },
-                                        onRestore: {
-                                            withAnimation(.snappy(duration: 0.25)) {
-                                                library.restoreFromTrash(id: item.id)
-                                            }
-                                            if library.hapticsEnabled {
-                                                hapticTrigger &+= 1
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.top, 8)
-                        .padding(.bottom, 16)
-                    }
-                    .safeAreaInset(edge: .bottom) {
-                        deleteFloatingBar
-                    }
-                }
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle(l10n.t("trash.title"))
-            .toolbar {
-                if !library.trashItems.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(l10n.t("trash.restore_all")) {
+            VStack(spacing: 0) {
+                CompactHeaderBar(title: l10n.t("trash.title")) {
+                    if !library.trashItems.isEmpty {
+                        Button {
                             showRestoreAllConfirm = true
+                        } label: {
+                            Text(l10n.t("trash.restore_all"))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
                         }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .capsule)
                         .disabled(library.isDeletingTrash)
                     }
                 }
+
+                Group {
+                    if library.trashItems.isEmpty {
+                        emptyState
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                safetyNoticeBanner
+
+                                if let success = library.deleteSuccessMessage {
+                                    successBanner(success)
+                                }
+
+                                LazyVGrid(columns: columns, spacing: 4) {
+                                    ForEach(library.trashItems) { item in
+                                        TrashThumbnailCell(
+                                            item: item,
+                                            onTapInspect: {
+                                                inspectedItem = item
+                                            },
+                                            onRestore: {
+                                                withAnimation(.snappy(duration: 0.25)) {
+                                                    library.restoreFromTrash(id: item.id)
+                                                }
+                                                if library.hapticsEnabled {
+                                                    hapticTrigger &+= 1
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.top, 4)
+                            .padding(.bottom, 16)
+                        }
+                        .safeAreaInset(edge: .bottom) {
+                            deleteFloatingBar
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .background(Color(.systemGroupedBackground))
+            .toolbar(.hidden, for: .navigationBar)
             .confirmationDialog(
                 l10n.t("trash.restore_all.confirm.title"),
                 isPresented: $showRestoreAllConfirm,
@@ -256,11 +267,11 @@ private struct TrashThumbnailCell: View {
                 VStack {
                     Spacer()
                     LinearGradient(
-                        colors: [.clear, .black.opacity(0.65)],
+                        colors: [.clear, .black.opacity(0.78)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .frame(height: 36)
+                    .frame(height: 40)
                 }
                 .allowsHitTesting(false)
 

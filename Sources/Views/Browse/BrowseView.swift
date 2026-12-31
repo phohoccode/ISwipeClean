@@ -19,41 +19,49 @@ struct BrowseView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20) {
-                    if library.isLimitedAccess {
-                        limitedAccessBanner
-                    }
-
-                    summaryCard
-
-                    quickFiltersSection
-
-                    monthsSection
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 28)
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle(l10n.t("browse.title"))
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+            VStack(spacing: 0) {
+                CompactHeaderBar(title: l10n.t("browse.title")) {
                     Button {
                         Task {
                             await library.reloadLibrary()
                         }
                     } label: {
-                        if library.isLoadingLibrary {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
+                        Group {
+                            if library.isLoadingLibrary {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                            }
                         }
+                        .frame(width: 36, height: 36)
                     }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
                     .disabled(library.isLoadingLibrary)
                 }
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 20) {
+                        if library.isLimitedAccess {
+                            limitedAccessBanner
+                        }
+
+                        summaryCard
+
+                        quickFiltersSection
+
+                        monthsSection
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 28)
+                }
             }
+            .background(Color(.systemGroupedBackground))
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 

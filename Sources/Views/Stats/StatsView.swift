@@ -19,7 +19,10 @@ struct StatsView: View {
         @Bindable var bindableL10n = l10n
 
         NavigationStack {
-            List {
+            VStack(spacing: 0) {
+                CompactHeaderBar(title: l10n.t("stats.title"))
+
+                List {
                 // Hero & Stat Cards
                 Section {
                     VStack(spacing: 16) {
@@ -172,7 +175,10 @@ struct StatsView: View {
                     }
                 }
             }
-            .navigationTitle(l10n.t("stats.title"))
+            .contentMargins(.top, 6, for: .scrollContent)
+            }
+            .background(Color(.systemGroupedBackground))
+            .toolbar(.hidden, for: .navigationBar)
             .confirmationDialog(
                 l10n.t("stats.settings.reset_reviewed.confirm.title"),
                 isPresented: $showResetConfirm,
