@@ -95,6 +95,20 @@ final class MediaLoaderService {
         )
     }
 
+    @discardableResult
+    func requestLivePhoto(
+        for asset: PHAsset,
+        targetSize: CGSize,
+        completion: @escaping @MainActor (PHLivePhoto?, Bool) -> Void
+    ) -> PHImageRequestID {
+        Self.performRequestLivePhoto(
+            managerBox: managerBox,
+            assetBox: UncheckedBox(value: asset),
+            targetSize: targetSize,
+            completion: completion
+        )
+    }
+
     // MARK: - Nonisolated PhotoKit Request Helpers (Swift 6 Safe)
     // Keeping resultHandler closures inside nonisolated static methods prevents Swift 6 from
     // inserting @MainActor executor assertions when PhotoKit invokes callbacks on background queues.
@@ -143,6 +157,32 @@ final class MediaLoaderService {
             if cancelled { return }
             let isInCloud = (info?[PHImageResultIsInCloudKey] as? Bool) ?? false
             let boxed = UncheckedBox(value: playerItem)
+            Task { @MainActor in
+                completion(boxed.value, isInCloud)
+            }
+        }
+    }
+
+    private nonisolated static func performRequestLivePhoto(
+        managerBox: ImageManagerBox,
+        assetBox: UncheckedBox<PHAsset>,
+        targetSize: CGSize,
+        completion: @escaping @MainActor (PHLivePhoto?, Bool) -> Void
+    ) -> PHImageRequestID {
+        let options = PHLivePhotoRequestOptions()
+        options.isNetworkAccessAllowed = true
+        options.deliveryMode = .highQualityFormat
+
+        return managerBox.manager.requestLivePhoto(
+            for: assetBox.value,
+            targetSize: targetSize,
+            contentMode: .aspectFill,
+            options: options
+        ) { livePhoto, info in
+            let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
+            if cancelled { return }
+            let isInCloud = (info?[PHImageResultIsInCloudKey] as? Bool) ?? false
+            let boxed = UncheckedBox(value: livePhoto)
             Task { @MainActor in
                 completion(boxed.value, isInCloud)
             }

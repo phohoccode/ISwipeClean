@@ -80,6 +80,27 @@ final class SwipeDeckViewModel {
         preheatUpcoming(library: library)
     }
 
+    func resolveCompare(_ resolution: CompareResolution, library: LibraryViewModel) {
+        guard deck.count >= 2 else { return }
+        let first = deck[0]
+        let second = deck[1]
+        deck.removeFirst(2)
+
+        switch resolution {
+        case .keepFirstTrashSecond:
+            library.stageMultipleForTrash([second.id], markKeptIDs: [first.id])
+        case .keepSecondTrashFirst:
+            library.stageMultipleForTrash([first.id], markKeptIDs: [second.id])
+        case .keepBoth:
+            library.stageMultipleForTrash([], markKeptIDs: [first.id, second.id])
+        case .trashBoth:
+            library.stageMultipleForTrash([first.id, second.id], markKeptIDs: [])
+        }
+
+        lastHapticTrigger &+= 1
+        preheatUpcoming(library: library)
+    }
+
     func undo(library: LibraryViewModel) {
         guard let last = undoStack.popLast() else { return }
         library.undoDecision(last)

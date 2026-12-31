@@ -30,9 +30,19 @@ final class LibraryViewModel {
     }
 
     var monthBuckets: [MonthBucket] = []
+    var albumBuckets: [AlbumBucket] = []
     var assetInfoCache: [String: AssetFileInfo] = [:]
     var monthByteCache: [String: Int64] = [:]
+    var albumByteCache: [String: Int64] = [:]
+    var filterByteCache: [String: Int64] = [:]
     var trashTotalBytes: Int64 = 0
+
+    // v2 Smart AI Offline Analysis (Vision Similar Photos + Blurry/Dark Detection)
+    var similarGroups: [SimilarGroup] = []
+    var lowQualityIDs: [String] = []
+    var qualityScoreByID: [String: MediaQualityScore] = [:]
+    var smartScanProgress = SmartScanProgress()
+    var hasCompletedSmartScan = false
 
     var isBootstrapped = false
     var isLoadingLibrary = false
@@ -40,9 +50,14 @@ final class LibraryViewModel {
     var deleteErrorMessage: String?
     var deleteSuccessMessage: String?
 
+    private var rawAlbums: [RawAlbumCollection] = []
+    private var albumItemIDsByID: [String: [String]] = [:]
     private var saveTask: Task<Void, Never>?
     private var reloadDebounceTask: Task<Void, Never>?
+    private var smartScanTask: Task<Void, Never>?
     private var activeMonthSizeTasks: Set<String> = []
+    private var activeAlbumSizeTasks: Set<String> = []
+    private var activeFilterSizeTasks: Set<String> = []
 
     var hasPhotoAccess: Bool {
         authorizationStatus == .authorized || authorizationStatus == .limited
@@ -156,8 +171,19 @@ final class LibraryViewModel {
         }
 
         rebuildMonthBuckets()
+        pruneSmartResults()
+
         Task { [weak self] in
-            await self?.refreshTrashTotalBytes()
+            guard let self else { return }
+            let albums = await self.photoService.fetchAlbumsAsync()
+            self.rawAlbums = albums
+            var albumLookup: [String: [String]] = [:]
+            for a in albums {
+                albumLookup[a.id] = a.itemIDs
+            }
+            self.albumItemIDsByID = albumLookup
+            self.rebuildAlbumBuckets()
+            await self.refreshTrashTotalBytes()
         }
 
         Task.detached(priority: .utility) {
@@ -189,6 +215,27 @@ final class LibraryViewModel {
         }
 
         monthBuckets = buckets
+        rebuildAlbumBuckets()
+    }
+
+    func rebuildAlbumBuckets() {
+        let validIDs = Set(itemByID.keys)
+        albumBuckets = rawAlbums.compactMap { raw in
+            let existing = raw.itemIDs.filter { validIDs.contains($0) }
+            guard !existing.isEmpty else { return nil }
+            let reviewed = existing.reduce(0) { $0 + (reviewedIDs.contains($1) ? 1 : 0) }
+            return AlbumBucket(
+                id: raw.id,
+                title: raw.title,
+                isSmartAlbum: raw.isSmartAlbum,
+                systemImage: raw.systemImage,
+                totalCount: existing.count,
+                reviewedCount: reviewed,
+                itemIDs: existing,
+                coverAssetID: existing.first,
+                cachedBytes: albumByteCache[raw.id]
+            )
+        }
     }
 
     func unreviewedCount(for filter: DeckFilter) -> Int {
@@ -216,11 +263,49 @@ final class LibraryViewModel {
                 let match = item.month == curMonth && item.day == curDay && item.year > 0 && item.year < curYear
                 return partial + ((match && !excluded.contains(item.id)) ? 1 : 0)
             }
+        case .blurryOrDark:
+            return lowQualityIDs.reduce(0) { partial, id in
+                partial + ((itemByID[id] != nil && !excluded.contains(id)) ? 1 : 0)
+            }
         case let .month(year, month):
             return allItems.reduce(0) { partial, item in
                 let match = item.year == year && item.month == month
                 return partial + ((match && !excluded.contains(item.id)) ? 1 : 0)
             }
+        case let .album(id, _):
+            let ids = albumItemIDsByID[id] ?? []
+            return ids.reduce(0) { partial, itemID in
+                partial + ((itemByID[itemID] != nil && !excluded.contains(itemID)) ? 1 : 0)
+            }
+        }
+    }
+
+    func unreviewedItemIDs(for filter: DeckFilter) -> [String] {
+        let excluded = reviewedIDs.union(pendingTrashSet)
+        switch filter {
+        case .allUnreviewed:
+            return allItems.compactMap { excluded.contains($0.id) ? nil : $0.id }
+        case .quick20:
+            return Array(allItems.compactMap { excluded.contains($0.id) ? nil : $0.id }.prefix(20))
+        case .screenshots:
+            return allItems.compactMap { ($0.isScreenshot && !excluded.contains($0.id)) ? $0.id : nil }
+        case .heavyVideos:
+            return allItems.compactMap { ($0.isVideo && !excluded.contains($0.id)) ? $0.id : nil }
+        case .onThisDay:
+            let comps = Calendar.current.dateComponents([.year, .month, .day], from: .now)
+            let curYear = comps.year ?? 0
+            let curMonth = comps.month ?? 0
+            let curDay = comps.day ?? 0
+            return allItems.compactMap {
+                ($0.month == curMonth && $0.day == curDay && $0.year > 0 && $0.year < curYear && !excluded.contains($0.id)) ? $0.id : nil
+            }
+        case .blurryOrDark:
+            return lowQualityIDs.filter { itemByID[$0] != nil && !excluded.contains($0) }
+        case let .month(year, month):
+            return allItems.compactMap { ($0.year == year && $0.month == month && !excluded.contains($0.id)) ? $0.id : nil }
+        case let .album(id, _):
+            let ids = albumItemIDsByID[id] ?? []
+            return ids.filter { itemByID[$0] != nil && !excluded.contains($0) }
         }
     }
 
@@ -246,8 +331,24 @@ final class LibraryViewModel {
             filtered = allItems.filter {
                 $0.month == curMonth && $0.day == curDay && $0.year > 0 && $0.year < curYear && !excluded.contains($0.id)
             }
+        case .blurryOrDark:
+            filtered = lowQualityIDs.compactMap { id in
+                guard !excluded.contains(id) else { return nil }
+                return itemByID[id]
+            }
         case let .month(year, month):
             filtered = allItems.filter { $0.year == year && $0.month == month && !excluded.contains($0.id) }
+        case let .album(id, _):
+            let ids = albumItemIDsByID[id] ?? []
+            filtered = ids.compactMap { itemID in
+                guard !excluded.contains(itemID) else { return nil }
+                return itemByID[itemID]
+            }
+        }
+
+        if case .blurryOrDark = filter {
+            // Preserve worst-quality-first ordering from SmartAnalysisService
+            return filtered
         }
 
         switch sortOrder {
@@ -332,6 +433,133 @@ final class LibraryViewModel {
                 }
             }
         }
+    }
+
+    func loadAlbumSizeIfNeeded(for bucket: AlbumBucket) {
+        guard albumByteCache[bucket.id] == nil, !activeAlbumSizeTasks.contains(bucket.id) else {
+            return
+        }
+        activeAlbumSizeTasks.insert(bucket.id)
+        let ids = bucket.itemIDs
+        let bucketID = bucket.id
+        Task { [weak self] in
+            let total = await AssetSizeCache.shared.totalBytes(for: ids)
+            await MainActor.run {
+                guard let self else { return }
+                self.activeAlbumSizeTasks.remove(bucketID)
+                self.albumByteCache[bucketID] = total
+                if let idx = self.albumBuckets.firstIndex(where: { $0.id == bucketID }) {
+                    self.albumBuckets[idx].cachedBytes = total
+                }
+            }
+        }
+    }
+
+    func loadFilterSizeIfNeeded(for filter: DeckFilter) {
+        guard filter != .quick20,
+              !activeFilterSizeTasks.contains(filter.id) else {
+            return
+        }
+        let ids = unreviewedItemIDs(for: filter)
+        guard !ids.isEmpty else {
+            filterByteCache[filter.id] = 0
+            return
+        }
+        activeFilterSizeTasks.insert(filter.id)
+        let filterID = filter.id
+        Task { [weak self] in
+            let total = await AssetSizeCache.shared.totalBytes(for: ids)
+            await MainActor.run {
+                guard let self else { return }
+                self.activeFilterSizeTasks.remove(filterID)
+                self.filterByteCache[filterID] = total
+            }
+        }
+    }
+
+    // MARK: - v2 Offline Smart Analysis (Vision Similar Photos + Blurry/Dark)
+
+    var totalSimilarPotentialSavingsBytes: Int64 {
+        similarGroups.reduce(Int64(0)) { $0 + $1.potentialSavingsBytes }
+    }
+
+    var totalSimilarRedundantCount: Int {
+        similarGroups.reduce(0) { $0 + max(0, $1.count - 1) }
+    }
+
+    func runSmartScan(force: Bool = false) {
+        if smartScanProgress.isScanning { return }
+        if hasCompletedSmartScan && !force { return }
+
+        let excluded = pendingTrashSet
+        let photosToScan = allItems.filter { !$0.isVideo && !excluded.contains($0.id) }
+        guard !photosToScan.isEmpty else {
+            hasCompletedSmartScan = true
+            similarGroups = []
+            lowQualityIDs = []
+            return
+        }
+
+        smartScanProgress = SmartScanProgress(scanned: 0, total: photosToScan.count, isScanning: true)
+        smartScanTask?.cancel()
+        smartScanTask = Task { [weak self] in
+            guard let self else { return }
+            let result = await SmartAnalysisService.shared.runFullScan(photos: photosToScan) { scanned, total in
+                Task { @MainActor [weak self] in
+                    self?.smartScanProgress = SmartScanProgress(scanned: scanned, total: total, isScanning: true)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            self.similarGroups = result.similarGroups
+            self.qualityScoreByID = result.qualityScores
+            self.lowQualityIDs = result.lowQualityIDs
+            self.hasCompletedSmartScan = true
+            self.smartScanProgress = SmartScanProgress(scanned: photosToScan.count, total: photosToScan.count, isScanning: false)
+            self.pruneSmartResults()
+        }
+    }
+
+    func cancelSmartScan() {
+        smartScanTask?.cancel()
+        smartScanTask = nil
+        smartScanProgress.isScanning = false
+    }
+
+    func pruneSmartResults() {
+        let validIDs = Set(itemByID.keys)
+        let trashSet = pendingTrashSet
+        similarGroups = similarGroups.compactMap { group in
+            let remaining = group.itemIDs.filter { validIDs.contains($0) && !trashSet.contains($0) }
+            guard remaining.count >= 2 else { return nil }
+            let newBest = remaining.contains(group.bestItemID) ? group.bestItemID : remaining[0]
+            return SimilarGroup(
+                id: group.id,
+                itemIDs: remaining,
+                bestItemID: newBest,
+                creationDate: group.creationDate,
+                sharpnessByID: group.sharpnessByID,
+                bytesByID: group.bytesByID
+            )
+        }
+        lowQualityIDs = lowQualityIDs.filter { validIDs.contains($0) && !trashSet.contains($0) }
+    }
+
+    func stageMultipleForTrash(_ trashIDs: [String], markKeptIDs: [String] = []) {
+        for id in trashIDs where itemByID[id] != nil {
+            if !pendingTrashIDs.contains(id) {
+                pendingTrashIDs.insert(id, at: 0)
+            }
+            stats.recordReview(kept: false)
+        }
+        for id in markKeptIDs where itemByID[id] != nil {
+            reviewedIDs.insert(id)
+            pendingTrashIDs.removeAll { $0 == id }
+            stats.recordReview(kept: true)
+        }
+        rebuildMonthBuckets()
+        pruneSmartResults()
+        scheduleSave()
+        Task { await refreshTrashTotalBytes() }
     }
 
     func refreshTrashTotalBytes() async {

@@ -6,10 +6,13 @@ struct MediaCardView: View {
     let item: MediaItem
     let isTopCard: Bool
     let isVideoActive: Bool
+    let isPlayingLivePhoto: Bool
     let isMuted: Bool
+    let canCompare: Bool
     let dragOffset: CGSize
     let cardSize: CGSize
     let onToggleMute: () -> Void
+    let onCompare: () -> Void
     let onInspect: () -> Void
 
     @Environment(LibraryViewModel.self) private var library
@@ -46,6 +49,22 @@ struct MediaCardView: View {
                     assetID: item.id,
                     isActive: isVideoActive,
                     isMuted: isMuted
+                )
+                .frame(width: cardSize.width, height: cardSize.height)
+                .clipped()
+            }
+
+            // Live Photo motion playback on press-and-hold (depth == 0)
+            if item.isLivePhoto && isTopCard {
+                CardLivePhotoView(
+                    assetID: item.id,
+                    isTopCard: isTopCard,
+                    isPlaying: isPlayingLivePhoto,
+                    isMuted: isMuted,
+                    targetSize: CGSize(
+                        width: max(400, min(1400, cardSize.width * displayScale)),
+                        height: max(500, min(2000, cardSize.height * displayScale))
+                    )
                 )
                 .frame(width: cardSize.width, height: cardSize.height)
                 .clipped()
@@ -138,6 +157,15 @@ struct MediaCardView: View {
                             .accessibilityLabel(l10n.t("swipe.badge.icloud"))
                     }
 
+                    if let q = library.qualityScoreByID[item.id], q.isLowQuality {
+                        Text(l10n.t(q.isTooDark ? "swipe.badge.dark" : "swipe.badge.blurry"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .glassEffect(.regular.tint(.orange.opacity(0.35)), in: .capsule)
+                    }
+
                     if item.isFavorite {
                         Image(systemName: "heart.fill")
                             .font(.caption.weight(.semibold))
@@ -169,10 +197,24 @@ struct MediaCardView: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 30, height: 30)
+                                .contentShape(.circle)
+                                .glassEffect(.regular.interactive(), in: .circle)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .circle)
                         .accessibilityLabel(l10n.t(isMuted ? "swipe.action.unmute" : "swipe.action.mute"))
+                    }
+
+                    if isTopCard && canCompare {
+                        Button(action: onCompare) {
+                            Image(systemName: "rectangle.split.2x1")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 30, height: 30)
+                                .contentShape(.circle)
+                                .glassEffect(.regular.interactive(), in: .circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(l10n.t("compare.title"))
                     }
 
                     if isTopCard {
@@ -181,9 +223,10 @@ struct MediaCardView: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 30, height: 30)
+                                .contentShape(.circle)
+                                .glassEffect(.regular.interactive(), in: .circle)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .circle)
                         .accessibilityLabel(l10n.t("swipe.action.zoom"))
                     }
                 }
@@ -205,7 +248,8 @@ struct MediaCardView: View {
             } else if item.isLivePhoto {
                 Image(systemName: "livephoto")
                     .font(.caption2.weight(.bold))
-                Text(l10n.t("swipe.badge.live"))
+                    .symbolEffect(.pulse, isActive: isPlayingLivePhoto)
+                Text(l10n.t(isPlayingLivePhoto ? "swipe.badge.live_playing" : "swipe.badge.live"))
             } else {
                 Text(fileInfo?.formatLabel.isEmpty == false ? (fileInfo?.formatLabel ?? "HEIC") : "HEIC")
             }

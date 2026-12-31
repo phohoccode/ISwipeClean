@@ -39,9 +39,13 @@
 "browse.summary.reviewed_of_total" = "%d / %d items reviewed";
 "browse.summary.continue" = "Continue Swiping";
 "browse.summary.pending_trash" = "%d items in trash basket";
+"browse.section.smart" = "Smart Cleanup (On-Device AI)";
+"browse.smart.scan" = "Scan";
 "browse.section.quick_filters" = "Quick Filters";
 "browse.section.months" = "By Month";
 "browse.section.months_empty" = "No photos or videos found in your library.";
+"browse.section.albums" = "By Album";
+"browse.section.albums_empty" = "No albums found in your library.";
 "browse.month.reviewed_percent" = "%d%% reviewed";
 "browse.month.completed" = "Done";
 
@@ -56,7 +60,10 @@
 "filter.heavy_videos.subtitle" = "Sorted largest → smallest to free GB fast";
 "filter.on_this_day.title" = "On This Day";
 "filter.on_this_day.subtitle" = "Photos from this day in past years";
+"filter.blurry.title" = "Blurry & Too Dark";
+"filter.blurry.subtitle" = "Offline sharpness & exposure analysis";
 "filter.month.subtitle" = "Clean up by month";
+"filter.album.subtitle" = "Clean up by album";
 
 /* Swipe */
 "swipe.remaining" = "%d left";
@@ -68,6 +75,9 @@
 "swipe.stamp.favorite" = "FAVORITE";
 "swipe.badge.screenshot" = "Screenshot";
 "swipe.badge.live" = "Live Photo";
+"swipe.badge.live_playing" = "LIVE";
+"swipe.badge.blurry" = "Blurry";
+"swipe.badge.dark" = "Too Dark";
 "swipe.badge.video" = "Video";
 "swipe.badge.icloud" = "iCloud";
 "swipe.badge.favorite" = "Favorite";
@@ -150,3 +160,29 @@
 "stats.about.github" = "GitHub";
 "stats.about.version" = "Version";
 "stats.footer.github" = "GitHub • @phohoccode";
+
+/* Compare Mode */
+"compare.title" = "Compare Shots";
+"compare.sharper" = "Sharper";
+"compare.keep1_trash2" = "Keep #1 · Trash #2";
+"compare.keep2_trash1" = "Keep #2 · Trash #1";
+"compare.keep_both" = "Keep Both";
+"compare.trash_both" = "Trash Both";
+
+/* Similar Photos (Apple Vision) */
+"similar.title" = "Similar & Duplicate Photos";
+"similar.row.subtitle" = "Cluster near-identical shots with Apple Vision";
+"similar.scanning.title" = "Analyzing with Apple Vision…";
+"similar.scanning.progress" = "Scanned %d / %d photos (100%% on-device)";
+"similar.empty.title" = "No Similar Clusters Found!";
+"similar.empty.subtitle" = "Your library looks spotless — no redundant similar photo clusters detected.";
+"similar.rescan" = "Scan Again";
+"similar.summary.groups" = "Found %d similar photo clusters";
+"similar.summary.savings" = "Clean %d redundant photos • Save %@";
+"similar.group.header" = "Cluster of %d photos";
+"similar.group.clean_cta" = "Keep %d · Stage %d for Trash";
+"similar.badge.best" = "Best Shot";
+"similar.clean_all.cta" = "Clean All (%d photos • %@)";
+"similar.clean_all.confirm.title" = "Move all redundant photos to Trash?";
+"similar.clean_all.confirm.message" = "%d unselected photos will be staged in the Trash Basket (saving %@). You can still review them before final deletion.";
+"similar.clean_all.confirm.action" = "Stage %d Photos";

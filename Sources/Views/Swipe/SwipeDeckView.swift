@@ -27,6 +27,8 @@ struct SwipeDeckView: View {
     @State private var thresholdCrossed = false
     @State private var thresholdHapticTrigger = 0
     @State private var commitHapticTrigger = 0
+    @State private var isHoldingLivePhoto = false
+    @State private var showCompareSheet = false
 
     private let horizontalThreshold: CGFloat = 108
     private let verticalUpThreshold: CGFloat = 105
@@ -92,7 +94,18 @@ struct SwipeDeckView: View {
             )) { item in
                 ZoomPreviewSheet(item: item, onRestoreFromTrash: nil)
             }
+            .sheet(isPresented: $showCompareSheet) {
+                if deckVM.deck.count >= 2 {
+                    CompareSheetView(first: deckVM.deck[0], second: deckVM.deck[1]) { resolution in
+                        deckVM.resolveCompare(resolution, library: library)
+                        if library.hapticsEnabled {
+                            commitHapticTrigger &+= 1
+                        }
+                    }
+                }
+            }
             .onDisappear {
+                isHoldingLivePhoto = false
                 flushPendingThrowIfNeeded()
             }
         }
@@ -202,14 +215,24 @@ struct SwipeDeckView: View {
                         let visual = cardTransform(for: depth, dragProgress: progress)
                         let isMovingTopCard = (item.id == throwingCardID) || (depth == 0 && throwingCardID == nil)
 
+                        let isPlayingLive = depth == 0 && item.isLivePhoto && isHoldingLivePhoto && hypot(liveDragOffset.width, liveDragOffset.height) < 10 && !isAnimatingThrow
+
                         MediaCardView(
                             item: item,
                             isTopCard: depth == 0,
                             isVideoActive: isTabActive && depth == 0 && deckVM.inspectedItem == nil && throwingCardID == nil,
+                            isPlayingLivePhoto: isPlayingLive,
                             isMuted: deckVM.isMuted,
+                            canCompare: deckVM.deck.count >= 2,
                             dragOffset: isMovingTopCard ? cardOffset : .zero,
                             cardSize: cardSize,
                             onToggleMute: { deckVM.isMuted.toggle() },
+                            onCompare: {
+                                flushPendingThrowIfNeeded()
+                                if deckVM.deck.count >= 2 {
+                                    showCompareSheet = true
+                                }
+                            },
                             onInspect: { deckVM.inspectedItem = item }
                         )
                         .brightness(visual.brightness)
@@ -225,14 +248,21 @@ struct SwipeDeckView: View {
                         .zIndex(Double(3 - depth))
                         .allowsHitTesting(depth == 0 && !isAnimatingThrow)
                         .gesture(depth == 0 ? swipeGesture(for: item.id) : nil)
-                        .simultaneousGesture(
-                            depth == 0
-                                ? LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                                    if hypot(liveDragOffset.width, liveDragOffset.height) < 12 && !isAnimatingThrow {
-                                        deckVM.inspectedItem = item
-                                    }
+                        .onLongPressGesture(
+                            minimumDuration: item.isLivePhoto ? 0.25 : 0.45,
+                            maximumDistance: 16,
+                            pressing: { pressing in
+                                guard depth == 0 else { return }
+                                if item.isLivePhoto {
+                                    isHoldingLivePhoto = pressing
                                 }
-                                : nil
+                            },
+                            perform: {
+                                guard depth == 0, !item.isLivePhoto else { return }
+                                if hypot(liveDragOffset.width, liveDragOffset.height) < 12 && !isAnimatingThrow {
+                                    deckVM.inspectedItem = item
+                                }
+                            }
                         )
                     }
                 }

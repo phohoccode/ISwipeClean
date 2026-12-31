@@ -39,9 +39,13 @@
 "browse.summary.reviewed_of_total" = "%d / %d mục đã duyệt";
 "browse.summary.continue" = "Tiếp tục quẹt";
 "browse.summary.pending_trash" = "%d mục trong giỏ xóa";
+"browse.section.smart" = "Dọn thông minh (AI Offline)";
+"browse.smart.scan" = "Quét";
 "browse.section.quick_filters" = "Dọn nhanh";
 "browse.section.months" = "Theo tháng";
 "browse.section.months_empty" = "Chưa có ảnh hoặc video nào trong thư viện.";
+"browse.section.albums" = "Theo Album";
+"browse.section.albums_empty" = "Chưa tìm thấy Album nào trong thư viện.";
 "browse.month.reviewed_percent" = "%d%% đã duyệt";
 "browse.month.completed" = "Đã xong";
 
@@ -56,7 +60,10 @@
 "filter.heavy_videos.subtitle" = "Sắp xếp lớn → nhỏ để nhẹ máy nhanh";
 "filter.on_this_day.title" = "Ngày này năm xưa";
 "filter.on_this_day.subtitle" = "Ảnh cùng ngày của các năm trước";
+"filter.blurry.title" = "Ảnh mờ / rung / quá tối";
+"filter.blurry.subtitle" = "Phân tích độ nét & ánh sáng ngoại tuyến";
 "filter.month.subtitle" = "Dọn ảnh theo tháng";
+"filter.album.subtitle" = "Dọn ảnh theo Album";
 
 /* Swipe */
 "swipe.remaining" = "Còn %d";
@@ -68,6 +75,9 @@
 "swipe.stamp.favorite" = "YÊU THÍCH";
 "swipe.badge.screenshot" = "Screenshot";
 "swipe.badge.live" = "Live Photo";
+"swipe.badge.live_playing" = "LIVE";
+"swipe.badge.blurry" = "Hơi mờ";
+"swipe.badge.dark" = "Quá tối";
 "swipe.badge.video" = "Video";
 "swipe.badge.icloud" = "iCloud";
 "swipe.badge.favorite" = "Yêu thích";
@@ -150,3 +160,29 @@
 "stats.about.github" = "GitHub";
 "stats.about.version" = "Phiên bản";
 "stats.footer.github" = "GitHub • @phohoccode";
+
+/* Compare Mode */
+"compare.title" = "So sánh 2 tấm";
+"compare.sharper" = "Nét hơn";
+"compare.keep1_trash2" = "Giữ #1 · Xóa #2";
+"compare.keep2_trash1" = "Giữ #2 · Xóa #1";
+"compare.keep_both" = "Giữ cả 2";
+"compare.trash_both" = "Xóa cả 2";
+
+/* Similar Photos (Apple Vision) */
+"similar.title" = "Ảnh trùng & na ná nhau";
+"similar.row.subtitle" = "Gom cụm chụp giống nhau bằng Apple Vision";
+"similar.scanning.title" = "Đang phân tích bằng Apple Vision…";
+"similar.scanning.progress" = "Đã quét %d / %d ảnh (100%% trên máy)";
+"similar.empty.title" = "Không có ảnh trùng lặp!";
+"similar.empty.subtitle" = "Thư viện của bạn đã gọn gàng — không phát hiện cụm ảnh chụp trùng nào.";
+"similar.rescan" = "Quét lại";
+"similar.summary.groups" = "Tìm thấy %d cụm ảnh giống nhau";
+"similar.summary.savings" = "Có thể dọn %d ảnh thừa • Nhẹ %@";
+"similar.group.header" = "Cụm %d ảnh";
+"similar.group.clean_cta" = "Giữ %d · Bỏ %d vào Giỏ xóa";
+"similar.badge.best" = "Nét nhất";
+"similar.clean_all.cta" = "Dọn tất cả (%d ảnh • %@)";
+"similar.clean_all.confirm.title" = "Đưa toàn bộ ảnh trùng vào Giỏ xóa?";
+"similar.clean_all.confirm.message" = "%d ảnh không được chọn giữ sẽ chuyển vào Giỏ chờ xóa (tiết kiệm %@). Bạn vẫn có thể xem lại trước khi xóa thật.";
+"similar.clean_all.confirm.action" = "Đưa %d ảnh vào Giỏ xóa";

@@ -3,10 +3,14 @@ name: Build Unsigned IPA
 on:
   push:
     branches: [ main ]
+    tags: [ "v*" ]
     paths-ignore:
       - "**.md"
       - "docs/**"
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 concurrency:
   group: build-ipa-${{ github.ref }}
@@ -81,3 +85,20 @@ jobs:
           name: ISwipeClean-unsigned-ipa
           path: build/ISwipeClean-unsigned.ipa
           retention-days: 30
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          RELEASE_IPA="build/ISwipeClean-${TAG}-unsigned.ipa"
+          cp build/ISwipeClean-unsigned.ipa "${RELEASE_IPA}"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${RELEASE_IPA}" --clobber
+          else
+            gh release create "${TAG}" "${RELEASE_IPA}" \
+              --title "ISwipeClean ${TAG}" \
+              --generate-notes
+          fi

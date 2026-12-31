@@ -2,12 +2,23 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
+private enum BrowseGroupMode: String, CaseIterable, Identifiable {
+    case months
+    case albums
+
+    var id: String { rawValue }
+}
+
 struct BrowseView: View {
     @Environment(LibraryViewModel.self) private var library
     @Environment(AppLocalization.self) private var l10n
 
     let onSelectFilter: (DeckFilter) -> Void
     let onOpenTrash: () -> Void
+
+    @State private var groupMode: BrowseGroupMode = .months
+    @State private var showSimilarSheet = false
+    @State private var pendingOpenBlurryAfterScan = false
 
     private let quickFilters: [DeckFilter] = [
         .allUnreviewed,
@@ -52,9 +63,11 @@ struct BrowseView: View {
 
                         summaryCard
 
+                        smartCleanupSection
+
                         quickFiltersSection
 
-                        monthsSection
+                        collectionsSection
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
@@ -63,6 +76,15 @@ struct BrowseView: View {
             }
             .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showSimilarSheet) {
+                SimilarPhotosView(onOpenTrash: onOpenTrash)
+            }
+            .onChange(of: library.hasCompletedSmartScan) { _, completed in
+                if completed && pendingOpenBlurryAfterScan {
+                    pendingOpenBlurryAfterScan = false
+                    onSelectFilter(.blurryOrDark)
+                }
+            }
         }
     }
 
@@ -156,7 +178,155 @@ struct BrowseView: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    // MARK: - Quick Filters
+    // MARK: - Smart Offline AI Cleanup (v2: Vision Similar Photos + Blurry/Dark)
+
+    private var smartCleanupSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(l10n.t("browse.section.smart"))
+                    .font(.title3.weight(.bold))
+                Spacer()
+                if library.smartScanProgress.isScanning {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.mini)
+                        Text("\(Int((library.smartScanProgress.fraction * 100).rounded()))%")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.horizontal, 4)
+
+            VStack(spacing: 0) {
+                // 1) Similar Photos (Apple Vision)
+                Button {
+                    showSimilarSheet = true
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "square.on.square.dashed")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.indigo)
+                            .frame(width: 34, height: 34)
+                            .background(Color.indigo.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(l10n.t("similar.title"))
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text(similarSubtitle)
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        if library.hasCompletedSmartScan {
+                            Text("\(library.similarGroups.count)")
+                                .font(.subheadline.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(library.similarGroups.isEmpty ? .secondary : .primary)
+                        } else {
+                            Text(l10n.t("browse.smart.scan"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                        }
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider()
+                    .padding(.leading, 58)
+
+                // 2) Blurry & Too Dark Photos
+                Button {
+                    if library.hasCompletedSmartScan {
+                        onSelectFilter(.blurryOrDark)
+                    } else {
+                        pendingOpenBlurryAfterScan = true
+                        library.runSmartScan()
+                    }
+                } label: {
+                    let blurryCount = library.unreviewedCount(for: .blurryOrDark)
+                    HStack(spacing: 14) {
+                        Image(systemName: "aqi.medium")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.orange)
+                            .frame(width: 34, height: 34)
+                            .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(l10n.t("filter.blurry.title"))
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text(l10n.t("filter.blurry.subtitle"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        if library.hasCompletedSmartScan {
+                            Text("\(blurryCount)")
+                                .font(.subheadline.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(blurryCount > 0 ? .primary : .secondary)
+                        } else if library.smartScanProgress.isScanning && pendingOpenBlurryAfterScan {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Text(l10n.t("browse.smart.scan"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                        }
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+
+    private var similarSubtitle: String {
+        if library.smartScanProgress.isScanning {
+            return l10n.t(
+                "similar.scanning.progress",
+                library.smartScanProgress.scanned,
+                library.smartScanProgress.total
+            )
+        }
+        if library.hasCompletedSmartScan {
+            if library.similarGroups.isEmpty {
+                return l10n.t("similar.empty.title")
+            }
+            return l10n.t(
+                "similar.summary.savings",
+                library.totalSimilarRedundantCount,
+                SizeFormatter.compactString(fromBytes: library.totalSimilarPotentialSavingsBytes)
+            )
+        }
+        return l10n.t("similar.row.subtitle")
+    }
+
+    // MARK: - Quick Filters (with Estimated Storage Size)
 
     private var quickFiltersSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -172,6 +342,9 @@ struct BrowseView: View {
                         quickFilterRow(filter)
                     }
                     .buttonStyle(.plain)
+                    .onAppear {
+                        library.loadFilterSizeIfNeeded(for: filter)
+                    }
 
                     if index < quickFilters.count - 1 {
                         Divider()
@@ -185,6 +358,8 @@ struct BrowseView: View {
 
     private func quickFilterRow(_ filter: DeckFilter) -> some View {
         let count = library.unreviewedCount(for: filter)
+        let bytes = library.filterByteCache[filter.id]
+
         return HStack(spacing: 14) {
             Image(systemName: filter.systemImage)
                 .font(.system(size: 18, weight: .semibold))
@@ -204,10 +379,19 @@ struct BrowseView: View {
 
             Spacer(minLength: 8)
 
-            Text("\(count)")
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(count > 0 ? .primary : .secondary)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("\(count)")
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(count > 0 ? .primary : .secondary)
+
+                if let bytes, bytes > 0, count > 0 {
+                    Text(SizeFormatter.compactString(fromBytes: bytes))
+                        .font(.caption2.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
@@ -225,18 +409,31 @@ struct BrowseView: View {
         case .screenshots: return .purple
         case .heavyVideos: return .red
         case .onThisDay: return .teal
-        case .month: return .blue
+        case .blurryOrDark: return .orange
+        case .month, .album: return .blue
         }
     }
 
-    // MARK: - Months List
+    // MARK: - Collections Section (By Month / By Album Switcher)
 
-    private var monthsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(l10n.t("browse.section.months"))
-                .font(.title3.weight(.bold))
-                .padding(.horizontal, 4)
+    private var collectionsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("", selection: $groupMode) {
+                Text(l10n.t("browse.section.months")).tag(BrowseGroupMode.months)
+                Text(l10n.t("browse.section.albums")).tag(BrowseGroupMode.albums)
+            }
+            .pickerStyle(.segmented)
 
+            if groupMode == .months {
+                monthsList
+            } else {
+                albumsList
+            }
+        }
+    }
+
+    private var monthsList: some View {
+        Group {
             if library.isLoadingLibrary && library.monthBuckets.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -270,6 +467,39 @@ struct BrowseView: View {
                         if index < library.monthBuckets.count - 1 {
                             Divider()
                                 .padding(.leading, 16)
+                        }
+                    }
+                }
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+        }
+    }
+
+    private var albumsList: some View {
+        Group {
+            if library.albumBuckets.isEmpty {
+                Text(l10n.t("browse.section.albums_empty"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 28)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(library.albumBuckets.enumerated()), id: \.element.id) { index, bucket in
+                        Button {
+                            onSelectFilter(.album(id: bucket.id, title: bucket.title))
+                        } label: {
+                            albumRow(bucket)
+                        }
+                        .buttonStyle(.plain)
+                        .onAppear {
+                            library.loadAlbumSizeIfNeeded(for: bucket)
+                        }
+
+                        if index < library.albumBuckets.count - 1 {
+                            Divider()
+                                .padding(.leading, 58)
                         }
                     }
                 }
@@ -325,6 +555,63 @@ struct BrowseView: View {
                 .tint(bucket.isCompleted ? .green : .accentColor)
         }
         .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+    }
+
+    private func albumRow(_ bucket: AlbumBucket) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: bucket.systemImage)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(bucket.isSmartAlbum ? .pink : Color.accentColor)
+                    .frame(width: 34, height: 34)
+                    .background(
+                        (bucket.isSmartAlbum ? Color.pink : Color.accentColor).opacity(0.14),
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(bucket.title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+
+                    HStack(spacing: 6) {
+                        Text(l10n.t("common.items_count", bucket.totalCount))
+                            .monospacedDigit()
+                        if let bytes = bucket.cachedBytes {
+                            Text("•")
+                            Text(SizeFormatter.compactString(fromBytes: bytes))
+                                .monospacedDigit()
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 8)
+
+                if bucket.isCompleted {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                } else {
+                    Text("\(bucket.reviewedPercent)%")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+
+            ProgressView(value: bucket.progress)
+                .tint(bucket.isCompleted ? .green : .accentColor)
+                .padding(.leading, 46)
+        }
+        .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .contentShape(Rectangle())
     }

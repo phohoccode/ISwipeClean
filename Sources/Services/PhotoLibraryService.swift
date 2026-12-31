@@ -13,6 +13,14 @@ private final class PhotoLibraryObserverProxy: NSObject, PHPhotoLibraryChangeObs
     }
 }
 
+struct RawAlbumCollection: Sendable {
+    let id: String
+    let title: String
+    let isSmartAlbum: Bool
+    let systemImage: String
+    let itemIDs: [String]
+}
+
 @MainActor
 final class PhotoLibraryService {
     private var assetMap: [String: PHAsset] = [:]
@@ -71,6 +79,79 @@ final class PhotoLibraryService {
             items.append(MediaItem.from(asset: asset, calendar: calendar))
         }
         return items
+    }
+
+    func fetchAlbumsAsync() async -> [RawAlbumCollection] {
+        await Task.detached(priority: .utility) {
+            Self.fetchAlbumsSync()
+        }.value
+    }
+
+    private nonisolated static func fetchAlbumsSync() -> [RawAlbumCollection] {
+        var result: [RawAlbumCollection] = []
+        let assetOptions = PHFetchOptions()
+        assetOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        assetOptions.predicate = NSPredicate(
+            format: "mediaType == %d OR mediaType == %d",
+            PHAssetMediaType.image.rawValue,
+            PHAssetMediaType.video.rawValue
+        )
+
+        // 1) User-created albums first
+        let userAlbums = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil)
+        userAlbums.enumerateObjects { collection, _, _ in
+            let title = collection.localizedTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !title.isEmpty else { return }
+            let assets = PHAsset.fetchAssets(in: collection, options: assetOptions)
+            guard assets.count > 0 else { return }
+            var ids: [String] = []
+            ids.reserveCapacity(assets.count)
+            assets.enumerateObjects { asset, _, _ in
+                ids.append(asset.localIdentifier)
+            }
+            result.append(RawAlbumCollection(
+                id: collection.localIdentifier,
+                title: title,
+                isSmartAlbum: false,
+                systemImage: "rectangle.stack",
+                itemIDs: ids
+            ))
+        }
+
+        // 2) Curated Smart Albums
+        let smartSubtypes: [(PHAssetCollectionSubtype, String)] = [
+            (.smartAlbumFavorites, "heart.fill"),
+            (.smartAlbumSelfPortraits, "person.crop.square"),
+            (.smartAlbumLivePhotos, "livephoto"),
+            (.smartAlbumBursts, "square.stack.3d.down.right"),
+            (.smartAlbumPanoramas, "pano"),
+            (.smartAlbumSlomoVideos, "slowmo"),
+            (.smartAlbumTimelapses, "timelapse")
+        ]
+
+        for (subtype, symbol) in smartSubtypes {
+            let fetched = PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: subtype, options: nil)
+            fetched.enumerateObjects { collection, _, _ in
+                let title = collection.localizedTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                guard !title.isEmpty else { return }
+                let assets = PHAsset.fetchAssets(in: collection, options: assetOptions)
+                guard assets.count > 0 else { return }
+                var ids: [String] = []
+                ids.reserveCapacity(assets.count)
+                assets.enumerateObjects { asset, _, _ in
+                    ids.append(asset.localIdentifier)
+                }
+                result.append(RawAlbumCollection(
+                    id: collection.localIdentifier,
+                    title: title,
+                    isSmartAlbum: true,
+                    systemImage: symbol,
+                    itemIDs: ids
+                ))
+            }
+        }
+
+        return result
     }
 
     func asset(for id: String) -> PHAsset? {
