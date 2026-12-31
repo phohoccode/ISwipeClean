@@ -1,0 +1,120 @@
+import SwiftUI
+
+enum AppTab: Hashable {
+    case browse
+    case swipe
+    case trash
+    case stats
+}
+
+struct RootTabView: View {
+    @Environment(LibraryViewModel.self) private var library
+    @Environment(SwipeDeckViewModel.self) private var deckVM
+    @Environment(AppLocalization.self) private var l10n
+    @Environment(\.scenePhase) private var scenePhase
+
+    @State private var selectedTab: AppTab = .browse
+    @State private var hasLoadedInitialDeck = false
+
+    var body: some View {
+        Group {
+            if !library.isBootstrapped {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            } else if !library.hasPhotoAccess {
+                PermissionView()
+            } else {
+                TabView(selection: $selectedTab) {
+                    Tab(l10n.t("tab.browse"), systemImage: "square.grid.2x2", value: AppTab.browse) {
+                        BrowseView(
+                            onSelectFilter: { filter in
+                                openFilterInSwipe(filter)
+                            },
+                            onOpenTrash: {
+                                selectedTab = .trash
+                            }
+                        )
+                    }
+
+                    Tab(l10n.t("tab.swipe"), systemImage: "rectangle.stack", value: AppTab.swipe) {
+                        SwipeDeckView(
+                            isTabActive: selectedTab == .swipe && scenePhase == .active,
+                            onOpenTrash: {
+                                selectedTab = .trash
+                            },
+                            onOpenBrowse: {
+                                selectedTab = .browse
+                            }
+                        )
+                    }
+
+                    Tab(l10n.t("tab.trash"), systemImage: "trash", value: AppTab.trash) {
+                        TrashBasketView(
+                            onGoSwipe: {
+                                if deckVM.deck.isEmpty {
+                                    openFilterInSwipe(.allUnreviewed)
+                                } else {
+                                    selectedTab = .swipe
+                                }
+                            }
+                        )
+                    }
+                    .badge(library.trashCount)
+
+                    Tab(l10n.t("tab.stats"), systemImage: "chart.bar", value: AppTab.stats) {
+                        StatsView(
+                            onDidResetHistory: {
+                                Task {
+                                    await deckVM.loadDeck(filter: deckVM.activeFilter, library: library)
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        .task {
+            await library.bootstrap()
+            if library.hasPhotoAccess && !hasLoadedInitialDeck {
+                hasLoadedInitialDeck = true
+                await deckVM.loadDeck(filter: .allUnreviewed, library: library)
+            }
+        }
+        .onChange(of: library.hasPhotoAccess) { _, granted in
+            if granted && !hasLoadedInitialDeck {
+                hasLoadedInitialDeck = true
+                Task {
+                    await deckVM.loadDeck(filter: .allUnreviewed, library: library)
+                }
+            }
+        }
+        .onChange(of: library.allItems.count) { _, _ in
+            if hasLoadedInitialDeck {
+                deckVM.syncAfterLibraryChange(library: library)
+            }
+        }
+        .onChange(of: selectedTab) { _, newTab in
+            deckVM.isSwipeTabActive = (newTab == .swipe)
+            if newTab != .swipe {
+                library.mediaLoader.stopAllPreheating()
+            } else {
+                deckVM.preheatUpcoming(library: library)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task {
+                    await library.refreshAuthorizationStatus()
+                }
+            }
+        }
+    }
+
+    private func openFilterInSwipe(_ filter: DeckFilter) {
+        selectedTab = .swipe
+        Task {
+            await deckVM.loadDeck(filter: filter, library: library)
+        }
+    }
+}

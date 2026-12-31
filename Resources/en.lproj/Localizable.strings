@@ -1,0 +1,135 @@
+/* Tabs */
+"tab.browse" = "Browse";
+"tab.swipe" = "Swipe";
+"tab.trash" = "Trash";
+"tab.stats" = "Stats";
+
+/* Common */
+"common.cancel" = "Cancel";
+"common.done" = "Done";
+"common.ok" = "OK";
+"common.close" = "Close";
+"common.settings" = "Open Settings";
+"common.items_count" = "%d items";
+"common.photos_videos" = "%d photos & videos";
+"common.loading" = "Loading library…";
+"common.calculating" = "Calculating…";
+"common.today" = "Today";
+"common.yesterday" = "Yesterday";
+"common.days_ago" = "%d days ago";
+
+/* Permission */
+"permission.title" = "Allow Photo Access";
+"permission.subtitle" = "ISwipeClean runs 100% offline on your iPhone. Your photos never leave your device.";
+"permission.button.allow" = "Grant Photo Access";
+"permission.denied.title" = "Photo Access Unavailable";
+"permission.denied.subtitle" = "Enable Photos access in iPhone Settings so ISwipeClean can browse and help clean your library.";
+"permission.limited.banner.title" = "Limited Photo Access";
+"permission.limited.banner.subtitle" = "Switch to Full Access to clean your entire photo library.";
+"permission.limited.manage" = "Select More";
+"permission.status.full" = "Full Access";
+"permission.status.limited" = "Limited";
+"permission.status.denied" = "Denied";
+"permission.status.not_determined" = "Not Set";
+
+/* Browse */
+"browse.title" = "ISwipeClean";
+"browse.summary.freed" = "Storage Freed";
+"browse.summary.progress" = "Library Progress";
+"browse.summary.reviewed_of_total" = "%d / %d items reviewed";
+"browse.summary.continue" = "Continue Swiping";
+"browse.summary.pending_trash" = "%d items in trash basket";
+"browse.section.quick_filters" = "Quick Filters";
+"browse.section.months" = "By Month";
+"browse.section.months_empty" = "No photos or videos found in your library.";
+"browse.month.reviewed_percent" = "%d%% reviewed";
+"browse.month.completed" = "Done";
+
+/* Filters */
+"filter.all.title" = "Swipe All";
+"filter.all.subtitle" = "Pick up right where you left off";
+"filter.quick20.title" = "Quick 20 Sprint";
+"filter.quick20.subtitle" = "20 random unreviewed items in 1 minute";
+"filter.screenshots.title" = "Old Screenshots";
+"filter.screenshots.subtitle" = "Oldest screenshots surfaced first";
+"filter.heavy_videos.title" = "Heaviest Videos";
+"filter.heavy_videos.subtitle" = "Sorted largest → smallest to free GB fast";
+"filter.on_this_day.title" = "On This Day";
+"filter.on_this_day.subtitle" = "Photos from this day in past years";
+"filter.month.subtitle" = "Clean up by month";
+
+/* Swipe */
+"swipe.remaining" = "%d left";
+"swipe.sort.newest" = "Newest";
+"swipe.sort.oldest" = "Oldest";
+"swipe.sort.largest" = "Largest";
+"swipe.stamp.delete" = "DELETE";
+"swipe.stamp.keep" = "KEEP";
+"swipe.stamp.favorite" = "FAVORITE";
+"swipe.badge.screenshot" = "Screenshot";
+"swipe.badge.live" = "Live Photo";
+"swipe.badge.video" = "Video";
+"swipe.badge.icloud" = "iCloud";
+"swipe.badge.favorite" = "Favorite";
+"swipe.action.undo" = "Undo";
+"swipe.action.delete" = "Move to Trash";
+"swipe.action.favorite" = "Favorite & Keep";
+"swipe.action.keep" = "Keep";
+"swipe.action.zoom" = "Inspect Details";
+"swipe.action.mute" = "Mute";
+"swipe.action.unmute" = "Unmute";
+"swipe.empty.title" = "All Caught Up!";
+"swipe.empty.subtitle" = "You've reviewed every photo and video in this filter.";
+"swipe.empty.open_trash" = "Open Trash (%d)";
+"swipe.empty.browse_more" = "Choose Another Filter";
+"swipe.hint.gestures" = "Left: Trash • Right: Keep • Up: Favorite • Hold: Zoom";
+"swipe.calculating_videos" = "Sorting videos by file size…";
+
+/* Zoom Preview */
+"zoom.title" = "Inspect Photo";
+"zoom.restore" = "Restore from Trash";
+"zoom.dimensions" = "%d × %d";
+
+/* Trash Basket */
+"trash.title" = "Trash Basket";
+"trash.restore_all" = "Restore All";
+"trash.restore_all.confirm.title" = "Restore entire trash basket?";
+"trash.restore_all.confirm.message" = "All %d items will be removed from the basket and returned to unreviewed.";
+"trash.restore_all.confirm.action" = "Restore %d Items";
+"trash.notice.recently_deleted" = "Safe by design: deleted photos and videos remain in iPhone's Recently Deleted album for 30 days.";
+"trash.empty.title" = "Trash Basket is Empty";
+"trash.empty.subtitle" = "Swipe left on any photo or video in the Swipe tab to stage items here for one-tap batch deletion.";
+"trash.empty.go_swipe" = "Start Swiping";
+"trash.cta.delete" = "Delete %d Items • Free %@";
+"trash.cta.deleting" = "Deleting…";
+"trash.delete.error.title" = "Couldn't Delete Right Now";
+"trash.delete.error.cancelled" = "Deletion was cancelled. Your staged items are still safe in the trash basket.";
+"trash.delete.success" = "Deleted %d items and freed %@";
+"trash.restore_item" = "Restore";
+
+/* Stats & Settings */
+"stats.title" = "Stats";
+"stats.hero.freed" = "Total Storage Freed";
+"stats.card.deleted" = "Deleted";
+"stats.card.kept" = "Kept";
+"stats.card.streak" = "Streak";
+"stats.streak.days" = "%d days";
+"stats.chart.title" = "Last 7 Days";
+"stats.chart.goal_label" = "Goal: %d";
+"stats.chart.reviewed" = "Reviewed";
+"stats.chart.today_progress" = "Today: %d / %d items";
+"stats.settings.section" = "Settings";
+"stats.settings.daily_goal" = "Daily Cleanup Goal";
+"stats.settings.daily_goal_value" = "%d items";
+"stats.settings.language" = "Language";
+"stats.settings.language.system" = "System Default";
+"stats.settings.language.vi" = "Tiếng Việt";
+"stats.settings.language.en" = "English";
+"stats.settings.autoplay_video" = "Auto-Play Videos on Cards";
+"stats.settings.haptics" = "Haptic Feedback";
+"stats.settings.photo_permission" = "Photo Library Access";
+"stats.settings.reset_reviewed" = "Reset \"Reviewed\" History";
+"stats.settings.reset_reviewed.confirm.title" = "Reset Reviewed History?";
+"stats.settings.reset_reviewed.confirm.message" = "This lets you re-swipe your library from scratch. Freed storage stats and your current Trash Basket will be kept.";
+"stats.settings.reset_reviewed.confirm.action" = "Reset";
+"stats.footer.privacy" = "ISwipeClean is 100% Offline • No Ads • No Tracking";

@@ -1,0 +1,135 @@
+/* Tabs */
+"tab.browse" = "Duyệt";
+"tab.swipe" = "Quẹt";
+"tab.trash" = "Giỏ xóa";
+"tab.stats" = "Thống kê";
+
+/* Common */
+"common.cancel" = "Hủy";
+"common.done" = "Xong";
+"common.ok" = "OK";
+"common.close" = "Đóng";
+"common.settings" = "Mở Cài đặt";
+"common.items_count" = "%d mục";
+"common.photos_videos" = "%d ảnh & video";
+"common.loading" = "Đang tải thư viện…";
+"common.calculating" = "Đang tính…";
+"common.today" = "Hôm nay";
+"common.yesterday" = "Hôm qua";
+"common.days_ago" = "%d ngày trước";
+
+/* Permission */
+"permission.title" = "Cho phép truy cập Ảnh";
+"permission.subtitle" = "ISwipeClean hoạt động 100% ngoại tuyến trên iPhone. Ảnh của bạn không bao giờ rời khỏi máy.";
+"permission.button.allow" = "Cấp quyền truy cập Ảnh";
+"permission.denied.title" = "Chưa có quyền truy cập Ảnh";
+"permission.denied.subtitle" = "Hãy bật quyền Ảnh trong Cài đặt iPhone để ISwipeClean có thể duyệt và giúp bạn dọn dẹp thư viện.";
+"permission.limited.banner.title" = "Đang cấp quyền Ảnh giới hạn";
+"permission.limited.banner.subtitle" = "Chuyển sang Truy cập đầy đủ để dọn toàn bộ thư viện của bạn.";
+"permission.limited.manage" = "Chọn thêm ảnh";
+"permission.status.full" = "Đầy đủ";
+"permission.status.limited" = "Giới hạn";
+"permission.status.denied" = "Đã từ chối";
+"permission.status.not_determined" = "Chưa cấp quyền";
+
+/* Browse */
+"browse.title" = "ISwipeClean";
+"browse.summary.freed" = "Đã giải phóng";
+"browse.summary.progress" = "Tiến độ thư viện";
+"browse.summary.reviewed_of_total" = "%d / %d mục đã duyệt";
+"browse.summary.continue" = "Tiếp tục quẹt";
+"browse.summary.pending_trash" = "%d mục trong giỏ xóa";
+"browse.section.quick_filters" = "Dọn nhanh";
+"browse.section.months" = "Theo tháng";
+"browse.section.months_empty" = "Chưa có ảnh hoặc video nào trong thư viện.";
+"browse.month.reviewed_percent" = "%d%% đã duyệt";
+"browse.month.completed" = "Đã xong";
+
+/* Filters */
+"filter.all.title" = "Lướt tất cả";
+"filter.all.subtitle" = "Tiếp tục đúng chỗ đang dở";
+"filter.quick20.title" = "Quẹt nhanh 20 ảnh";
+"filter.quick20.subtitle" = "Ngẫu nhiên 20 mục trong 1 phút";
+"filter.screenshots.title" = "Screenshots cũ";
+"filter.screenshots.subtitle" = "Ưu tiên ảnh chụp màn hình cũ nhất";
+"filter.heavy_videos.title" = "Video nặng nhất";
+"filter.heavy_videos.subtitle" = "Sắp xếp lớn → nhỏ để nhẹ máy nhanh";
+"filter.on_this_day.title" = "Ngày này năm xưa";
+"filter.on_this_day.subtitle" = "Ảnh cùng ngày của các năm trước";
+"filter.month.subtitle" = "Dọn ảnh theo tháng";
+
+/* Swipe */
+"swipe.remaining" = "Còn %d";
+"swipe.sort.newest" = "Mới nhất";
+"swipe.sort.oldest" = "Cũ nhất";
+"swipe.sort.largest" = "Nặng nhất";
+"swipe.stamp.delete" = "XÓA";
+"swipe.stamp.keep" = "GIỮ";
+"swipe.stamp.favorite" = "YÊU THÍCH";
+"swipe.badge.screenshot" = "Screenshot";
+"swipe.badge.live" = "Live Photo";
+"swipe.badge.video" = "Video";
+"swipe.badge.icloud" = "iCloud";
+"swipe.badge.favorite" = "Yêu thích";
+"swipe.action.undo" = "Hoàn tác";
+"swipe.action.delete" = "Bỏ vào giỏ xóa";
+"swipe.action.favorite" = "Yêu thích & Giữ";
+"swipe.action.keep" = "Giữ lại";
+"swipe.action.zoom" = "Phóng to soi nét";
+"swipe.action.mute" = "Tắt tiếng";
+"swipe.action.unmute" = "Bật tiếng";
+"swipe.empty.title" = "Đã dọn xong mục này!";
+"swipe.empty.subtitle" = "Bạn đã duyệt hết tất cả ảnh và video trong bộ lọc hiện tại.";
+"swipe.empty.open_trash" = "Mở Giỏ xóa (%d)";
+"swipe.empty.browse_more" = "Chọn bộ lọc khác";
+"swipe.hint.gestures" = "Trái: Xóa • Phải: Giữ • Lên: Yêu thích • Nhấn giữ: Soi nét";
+"swipe.calculating_videos" = "Đang sắp xếp video theo dung lượng…";
+
+/* Zoom Preview */
+"zoom.title" = "Xem chi tiết";
+"zoom.restore" = "Khôi phục khỏi giỏ xóa";
+"zoom.dimensions" = "%d × %d";
+
+/* Trash Basket */
+"trash.title" = "Giỏ chờ xóa";
+"trash.restore_all" = "Khôi phục hết";
+"trash.restore_all.confirm.title" = "Khôi phục toàn bộ giỏ xóa?";
+"trash.restore_all.confirm.message" = "Tất cả %d mục sẽ được đưa ra khỏi giỏ chờ xóa và quay lại danh sách chưa duyệt.";
+"trash.restore_all.confirm.action" = "Khôi phục %d mục";
+"trash.notice.recently_deleted" = "An toàn: ảnh và video sau khi xóa vẫn còn 30 ngày trong mục Đã xóa gần đây của ứng dụng Ảnh.";
+"trash.empty.title" = "Giỏ chờ xóa đang trống";
+"trash.empty.subtitle" = "Quẹt trái bất kỳ ảnh hoặc video nào ở tab Quẹt để gom vào đây trước khi xóa một lần.";
+"trash.empty.go_swipe" = "Bắt đầu quẹt";
+"trash.cta.delete" = "Xóa %d mục • Giải phóng %@";
+"trash.cta.deleting" = "Đang xóa…";
+"trash.delete.error.title" = "Không thể xóa lúc này";
+"trash.delete.error.cancelled" = "Bạn đã hủy thao tác xóa. Các mục vẫn được giữ nguyên trong giỏ chờ xóa.";
+"trash.delete.success" = "Đã xóa %d mục và giải phóng %@";
+"trash.restore_item" = "Khôi phục";
+
+/* Stats & Settings */
+"stats.title" = "Thống kê";
+"stats.hero.freed" = "Tổng dung lượng đã giải phóng";
+"stats.card.deleted" = "Đã xóa";
+"stats.card.kept" = "Đã giữ";
+"stats.card.streak" = "Chuỗi ngày";
+"stats.streak.days" = "%d ngày";
+"stats.chart.title" = "7 ngày gần nhất";
+"stats.chart.goal_label" = "Mục tiêu: %d";
+"stats.chart.reviewed" = "Đã duyệt";
+"stats.chart.today_progress" = "Hôm nay: %d / %d mục";
+"stats.settings.section" = "Cài đặt";
+"stats.settings.daily_goal" = "Mục tiêu mỗi ngày";
+"stats.settings.daily_goal_value" = "%d mục";
+"stats.settings.language" = "Ngôn ngữ";
+"stats.settings.language.system" = "Theo hệ thống";
+"stats.settings.language.vi" = "Tiếng Việt";
+"stats.settings.language.en" = "English";
+"stats.settings.autoplay_video" = "Tự phát video trên thẻ";
+"stats.settings.haptics" = "Phản hồi rung (Haptic)";
+"stats.settings.photo_permission" = "Quyền thư viện Ảnh";
+"stats.settings.reset_reviewed" = "Đặt lại lịch sử \"Đã duyệt\"";
+"stats.settings.reset_reviewed.confirm.title" = "Đặt lại lịch sử Đã duyệt?";
+"stats.settings.reset_reviewed.confirm.message" = "Bạn có thể quẹt lại toàn bộ thư viện từ đầu. Thống kê dung lượng đã giải phóng và Giỏ chờ xóa hiện tại vẫn được giữ nguyên.";
+"stats.settings.reset_reviewed.confirm.action" = "Đặt lại";
+"stats.footer.privacy" = "ISwipeClean hoạt động 100% ngoại tuyến • Không quảng cáo • Không theo dõi";
