@@ -15,70 +15,86 @@ struct RootTabView: View {
 
     @State private var selectedTab: AppTab = .browse
     @State private var hasLoadedInitialDeck = false
+    @State private var isShowingLaunchSplash = true
 
     var body: some View {
-        Group {
-            if !library.isBootstrapped {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGroupedBackground).ignoresSafeArea())
-            } else if !library.hasPhotoAccess {
-                PermissionView()
-            } else {
-                TabView(selection: $selectedTab) {
-                    Tab(l10n.t("tab.browse"), systemImage: "square.grid.2x2", value: AppTab.browse) {
-                        BrowseView(
-                            onSelectFilter: { filter in
-                                openFilterInSwipe(filter)
-                            },
-                            onOpenTrash: {
-                                selectedTab = .trash
-                            }
-                        )
-                    }
-
-                    Tab(l10n.t("tab.swipe"), systemImage: "rectangle.stack", value: AppTab.swipe) {
-                        SwipeDeckView(
-                            isTabActive: selectedTab == .swipe && scenePhase == .active,
-                            onOpenTrash: {
-                                selectedTab = .trash
-                            },
-                            onOpenBrowse: {
-                                selectedTab = .browse
-                            }
-                        )
-                    }
-
-                    Tab(l10n.t("tab.trash"), systemImage: "trash", value: AppTab.trash) {
-                        TrashBasketView(
-                            onGoSwipe: {
-                                if deckVM.deck.isEmpty {
-                                    openFilterInSwipe(.allUnreviewed)
-                                } else {
-                                    selectedTab = .swipe
+        ZStack {
+            Group {
+                if !library.isBootstrapped {
+                    Color(.systemGroupedBackground).ignoresSafeArea()
+                } else if !library.hasPhotoAccess {
+                    PermissionView()
+                } else {
+                    TabView(selection: $selectedTab) {
+                        Tab(l10n.t("tab.browse"), systemImage: "square.grid.2x2", value: AppTab.browse) {
+                            BrowseView(
+                                onSelectFilter: { filter in
+                                    openFilterInSwipe(filter)
+                                },
+                                onOpenTrash: {
+                                    selectedTab = .trash
                                 }
-                            }
-                        )
-                    }
-                    .badge(library.trashCount)
+                            )
+                        }
 
-                    Tab(l10n.t("tab.stats"), systemImage: "chart.bar", value: AppTab.stats) {
-                        StatsView(
-                            onDidResetHistory: {
-                                Task {
-                                    await deckVM.loadDeck(filter: deckVM.activeFilter, library: library)
+                        Tab(l10n.t("tab.swipe"), systemImage: "rectangle.stack", value: AppTab.swipe) {
+                            SwipeDeckView(
+                                isTabActive: selectedTab == .swipe && scenePhase == .active,
+                                onOpenTrash: {
+                                    selectedTab = .trash
+                                },
+                                onOpenBrowse: {
+                                    selectedTab = .browse
                                 }
-                            }
-                        )
+                            )
+                        }
+
+                        Tab(l10n.t("tab.trash"), systemImage: "trash", value: AppTab.trash) {
+                            TrashBasketView(
+                                onGoSwipe: {
+                                    if deckVM.deck.isEmpty {
+                                        openFilterInSwipe(.allUnreviewed)
+                                    } else {
+                                        selectedTab = .swipe
+                                    }
+                                }
+                            )
+                        }
+                        .badge(library.trashCount)
+
+                        Tab(l10n.t("tab.stats"), systemImage: "chart.bar", value: AppTab.stats) {
+                            StatsView(
+                                onDidResetHistory: {
+                                    Task {
+                                        await deckVM.loadDeck(filter: deckVM.activeFilter, library: library)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
+
+            if isShowingLaunchSplash {
+                LaunchLoadingView()
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
         }
         .task {
+            let start = ContinuousClock.now
             await library.bootstrap()
             if library.hasPhotoAccess && !hasLoadedInitialDeck {
                 hasLoadedInitialDeck = true
                 await deckVM.loadDeck(filter: .allUnreviewed, library: library)
+            }
+            // Ensure a smooth minimum display duration so the launch animation never flickers
+            let elapsed = ContinuousClock.now - start
+            if elapsed < .milliseconds(550) {
+                try? await Task.sleep(for: .milliseconds(550) - elapsed)
+            }
+            withAnimation(.easeOut(duration: 0.35)) {
+                isShowingLaunchSplash = false
             }
         }
         .onChange(of: library.hasPhotoAccess) { _, granted in
