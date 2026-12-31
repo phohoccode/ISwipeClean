@@ -37,9 +37,10 @@ struct BrowseView: View {
                             }
                         }
                         .frame(width: 36, height: 36)
+                        .contentShape(.circle)
+                        .glassEffect(.regular.interactive(), in: .circle)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
                     .disabled(library.isLoadingLibrary)
                 }
 
@@ -138,9 +139,10 @@ struct BrowseView: View {
                         .foregroundStyle(.red)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
+                        .contentShape(.capsule)
+                        .glassEffect(.regular.tint(.red.opacity(0.14)).interactive(), in: .capsule)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.tint(.red.opacity(0.14)).interactive(), in: .capsule)
                 }
             }
 

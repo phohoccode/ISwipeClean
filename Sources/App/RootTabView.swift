@@ -77,7 +77,7 @@ struct RootTabView: View {
 
             if isShowingLaunchSplash {
                 LaunchLoadingView()
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .scale(scale: 1.04)))
                     .zIndex(10)
             }
         }
@@ -88,12 +88,12 @@ struct RootTabView: View {
                 hasLoadedInitialDeck = true
                 await deckVM.loadDeck(filter: .allUnreviewed, library: library)
             }
-            // Ensure a smooth minimum display duration so the launch animation never flickers
+            // Allow the Liquid Glass card-swipe animation to complete smoothly
             let elapsed = ContinuousClock.now - start
-            if elapsed < .milliseconds(550) {
-                try? await Task.sleep(for: .milliseconds(550) - elapsed)
+            if elapsed < .milliseconds(850) {
+                try? await Task.sleep(for: .milliseconds(850) - elapsed)
             }
-            withAnimation(.easeOut(duration: 0.35)) {
+            withAnimation(.easeOut(duration: 0.36)) {
                 isShowingLaunchSplash = false
             }
         }

@@ -127,9 +127,13 @@
 "stats.settings.language.en" = "English";
 "stats.settings.autoplay_video" = "Auto-Play Videos on Cards";
 "stats.settings.haptics" = "Haptic Feedback";
+"stats.settings.sounds" = "Sound Effects";
 "stats.settings.photo_permission" = "Photo Library Access";
 "stats.settings.reset_reviewed" = "Reset \"Reviewed\" History";
 "stats.settings.reset_reviewed.confirm.title" = "Reset Reviewed History?";
 "stats.settings.reset_reviewed.confirm.message" = "This lets you re-swipe your library from scratch. Freed storage stats and your current Trash Basket will be kept.";
 "stats.settings.reset_reviewed.confirm.action" = "Reset";
+"stats.about.section" = "About";
+"stats.about.github" = "Open Source (GitHub)";
+"stats.about.version" = "Version";
 "stats.footer.github" = "GitHub • @phohoccode";

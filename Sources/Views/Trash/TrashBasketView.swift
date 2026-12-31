@@ -32,9 +32,10 @@ struct TrashBasketView: View {
                                 .lineLimit(1)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
+                                .contentShape(.capsule)
+                                .glassEffect(.regular.interactive(), in: .capsule)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .capsule)
                         .disabled(library.isDeletingTrash)
                     }
                 }
@@ -84,17 +85,16 @@ struct TrashBasketView: View {
             }
             .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
-            .confirmationDialog(
+            .alert(
                 l10n.t("trash.restore_all.confirm.title"),
-                isPresented: $showRestoreAllConfirm,
-                titleVisibility: .visible
+                isPresented: $showRestoreAllConfirm
             ) {
+                Button(l10n.t("common.cancel"), role: .cancel) {}
                 Button(l10n.t("trash.restore_all.confirm.action", library.trashCount)) {
                     withAnimation(.snappy) {
                         library.restoreAllTrash()
                     }
                 }
-                Button(l10n.t("common.cancel"), role: .cancel) {}
             } message: {
                 Text(l10n.t("trash.restore_all.confirm.message", library.trashCount))
             }

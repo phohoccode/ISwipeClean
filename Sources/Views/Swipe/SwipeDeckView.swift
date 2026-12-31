@@ -10,10 +10,17 @@ struct SwipeDeckView: View {
     let onOpenTrash: () -> Void
     let onOpenBrowse: () -> Void
 
-    /// Automatically resets to .zero if iOS cancels the gesture (e.g. pulling down Notification Center).
-    @GestureState private var liveDragOffset: CGSize = .zero
+    /// Automatically springs back to .zero on sub-threshold release or iOS gesture cancellation (e.g. Notification Center).
+    @GestureState(
+        resetTransaction: Transaction(
+            animation: .interactiveSpring(response: 0.32, dampingFraction: 0.80)
+        )
+    )
+    private var liveDragOffset: CGSize = .zero
+
+    /// Tracks the specific card currently flying off-screen so the next card NEVER inherits its offset.
+    @State private var throwingCardID: String?
     @State private var throwOffset: CGSize = .zero
-    @State private var isAnimatingThrow = false
     @State private var thresholdCrossed = false
     @State private var thresholdHapticTrigger = 0
     @State private var commitHapticTrigger = 0
@@ -21,13 +28,23 @@ struct SwipeDeckView: View {
     private let horizontalThreshold: CGFloat = 108
     private let verticalUpThreshold: CGFloat = 105
 
-    private var activeDragOffset: CGSize {
-        if isAnimatingThrow {
+    private var isAnimatingThrow: Bool {
+        throwingCardID != nil
+    }
+
+    private func damped(_ translation: CGSize) -> CGSize {
+        let dampedY = translation.height > 0 ? translation.height * 0.28 : translation.height
+        return CGSize(width: translation.width, height: dampedY)
+    }
+
+    private func offsetForCard(itemID: String, depth: Int) -> CGSize {
+        if itemID == throwingCardID {
             return throwOffset
         }
-        // Rubber-band downward drags (dy > 0) so pulling down never drags the card awkwardly over controls
-        let dampedY = liveDragOffset.height > 0 ? liveDragOffset.height * 0.28 : liveDragOffset.height
-        return CGSize(width: liveDragOffset.width, height: dampedY)
+        if depth == 0 && throwingCardID == nil {
+            return damped(liveDragOffset)
+        }
+        return .zero
     }
 
     var body: some View {
@@ -36,10 +53,12 @@ struct SwipeDeckView: View {
                 topStatusBar
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
+                    .zIndex(20)
 
                 deckStage
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.horizontal, 16)
+                    .zIndex(10)
 
                 ActionDockView(
                     canUndo: deckVM.canUndo && !isAnimatingThrow,
@@ -56,6 +75,7 @@ struct SwipeDeckView: View {
                 )
                 .padding(.top, 16)
                 .padding(.bottom, 12)
+                .zIndex(20)
             }
             .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
@@ -70,7 +90,7 @@ struct SwipeDeckView: View {
         }
     }
 
-    // MARK: - Top Bar (Single-Line Guaranteed)
+    // MARK: - Top Bar (Single-Line & Reliable Hit-Testing)
 
     private var topStatusBar: some View {
         GlassEffectContainer(spacing: 8) {
@@ -97,9 +117,10 @@ struct SwipeDeckView: View {
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
+                    .contentShape(.capsule)
+                    .glassEffect(.regular.interactive(), in: .capsule)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
 
                 Spacer(minLength: 2)
 
@@ -121,9 +142,10 @@ struct SwipeDeckView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                         .fixedSize(horizontal: true, vertical: false)
+                        .contentShape(.capsule)
+                        .glassEffect(.regular.interactive(), in: .capsule)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
                 }
 
                 // Floating Trash Basket Pill
@@ -149,14 +171,15 @@ struct SwipeDeckView: View {
                     .padding(.horizontal, 11)
                     .padding(.vertical, 8)
                     .fixedSize(horizontal: true, vertical: false)
+                    .contentShape(.capsule)
+                    .glassEffect(
+                        .regular
+                            .tint(library.trashCount > 0 ? .red.opacity(0.16) : .clear)
+                            .interactive(),
+                        in: .capsule
+                    )
                 }
                 .buttonStyle(.plain)
-                .glassEffect(
-                    library.trashCount > 0
-                        ? .regular.tint(.red.opacity(0.14)).interactive()
-                        : .regular.interactive(),
-                    in: .capsule
-                )
             }
         }
     }
@@ -194,24 +217,23 @@ struct SwipeDeckView: View {
                     emptyDeckState
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    let currentOffset = activeDragOffset
-                    let progress = min(1.0, hypot(currentOffset.width, currentOffset.height) / 140.0)
-                    let snapBackAnimation: Animation? = (liveDragOffset == .zero && !isAnimatingThrow)
-                        ? .spring(response: 0.34, dampingFraction: 0.78)
-                        : nil
+                    let leadOffset = throwingCardID != nil ? throwOffset : damped(liveDragOffset)
+                    let progress = min(1.0, hypot(leadOffset.width, leadOffset.height) / 140.0)
 
                     // Render back-to-front (depth 2 -> 1 -> 0)
                     ForEach(Array(deckVM.visibleCards.reversed()), id: \.item.id) { entry in
                         let depth = entry.depth
                         let item = entry.item
+                        let cardOffset = offsetForCard(itemID: item.id, depth: depth)
                         let visual = cardTransform(for: depth, dragProgress: progress)
+                        let isMovingTopCard = (item.id == throwingCardID) || (depth == 0 && throwingCardID == nil)
 
                         MediaCardView(
                             item: item,
                             isTopCard: depth == 0,
-                            isVideoActive: isTabActive && depth == 0 && deckVM.inspectedItem == nil,
+                            isVideoActive: isTabActive && depth == 0 && deckVM.inspectedItem == nil && throwingCardID == nil,
                             isMuted: deckVM.isMuted,
-                            dragOffset: depth == 0 ? currentOffset : .zero,
+                            dragOffset: isMovingTopCard ? cardOffset : .zero,
                             cardSize: cardSize,
                             onToggleMute: { deckVM.isMuted.toggle() },
                             onInspect: { deckVM.inspectedItem = item }
@@ -219,21 +241,20 @@ struct SwipeDeckView: View {
                         .brightness(visual.brightness)
                         .scaleEffect(visual.scale, anchor: .bottom)
                         .offset(
-                            x: depth == 0 ? currentOffset.width : 0,
-                            y: (depth == 0 ? currentOffset.height : 0) + visual.offsetY
+                            x: cardOffset.width,
+                            y: cardOffset.height + visual.offsetY
                         )
                         .rotationEffect(
-                            depth == 0 ? .degrees(Double(currentOffset.width / 24.0)) : .zero,
+                            isMovingTopCard ? .degrees(Double(cardOffset.width / 24.0)) : .zero,
                             anchor: .bottom
                         )
-                        .animation(snapBackAnimation, value: currentOffset)
                         .zIndex(Double(3 - depth))
                         .allowsHitTesting(depth == 0 && !isAnimatingThrow)
-                        .gesture(depth == 0 ? swipeGesture : nil)
+                        .gesture(depth == 0 ? swipeGesture(for: item.id) : nil)
                         .simultaneousGesture(
                             depth == 0
                                 ? LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                                    if hypot(liveDragOffset.width, liveDragOffset.height) < 12 {
+                                    if hypot(liveDragOffset.width, liveDragOffset.height) < 12 && !isAnimatingThrow {
                                         deckVM.inspectedItem = item
                                     }
                                 }
@@ -275,9 +296,9 @@ struct SwipeDeckView: View {
         }
     }
 
-    // MARK: - Gesture & Commit
+    // MARK: - Gesture & Seamless Zero-Jerk Commit
 
-    private var swipeGesture: some Gesture {
+    private func swipeGesture(for cardID: String) -> some Gesture {
         DragGesture(minimumDistance: 6)
             .updating($liveDragOffset) { value, state, _ in
                 guard !isAnimatingThrow else { return }
@@ -299,7 +320,7 @@ struct SwipeDeckView: View {
                 guard !isAnimatingThrow else { return }
                 thresholdCrossed = false
                 if let action = resolvedAction(for: value.translation, predicted: value.predictedEndTranslation) {
-                    commitSwipeWithFlyOff(action, startTranslation: value.translation)
+                    commitSwipeWithFlyOff(action, cardID: cardID, startTranslation: value.translation)
                 }
             }
     }
@@ -310,7 +331,6 @@ struct SwipeDeckView: View {
         let pdx = predicted.width
         let pdy = predicted.height
 
-        // Prioritize upward swipe for Favorite when clearly vertical
         if (dy < -verticalUpThreshold || pdy < -verticalUpThreshold * 1.45),
            abs(dy) > abs(dx) * 1.15 {
             return .favorite
@@ -325,14 +345,20 @@ struct SwipeDeckView: View {
     }
 
     private func triggerProgrammaticSwipe(_ action: SwipeAction) {
-        guard !isAnimatingThrow, deckVM.topCard != nil else { return }
-        commitSwipeWithFlyOff(action, startTranslation: .zero)
+        guard !isAnimatingThrow, let topCard = deckVM.topCard else { return }
+        commitSwipeWithFlyOff(action, cardID: topCard.id, startTranslation: .zero)
     }
 
-    private func commitSwipeWithFlyOff(_ action: SwipeAction, startTranslation: CGSize) {
-        let startY = startTranslation.height > 0 ? startTranslation.height * 0.28 : startTranslation.height
-        throwOffset = CGSize(width: startTranslation.width, height: startY)
-        isAnimatingThrow = true
+    private func commitSwipeWithFlyOff(_ action: SwipeAction, cardID: String, startTranslation: CGSize) {
+        let startOffset = damped(startTranslation)
+
+        // Pin throwing card at exact release position without animation first
+        var pinTx = Transaction()
+        pinTx.disablesAnimations = true
+        withTransaction(pinTx) {
+            throwingCardID = cardID
+            throwOffset = startOffset
+        }
 
         if library.hapticsEnabled {
             commitHapticTrigger &+= 1
@@ -341,22 +367,27 @@ struct SwipeDeckView: View {
         let targetOffset: CGSize
         switch action {
         case .trash:
-            targetOffset = CGSize(width: -540, height: startY + 40)
+            targetOffset = CGSize(width: -560, height: startOffset.height + 40)
         case .keep:
-            targetOffset = CGSize(width: 540, height: startY + 40)
+            targetOffset = CGSize(width: 560, height: startOffset.height + 40)
         case .favorite:
-            targetOffset = CGSize(width: startTranslation.width * 0.35, height: -720)
+            targetOffset = CGSize(width: startOffset.width * 0.35, height: -740)
         }
 
-        withAnimation(.easeOut(duration: 0.22)) {
+        withAnimation(.easeOut(duration: 0.23)) {
             throwOffset = targetOffset
         }
 
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(210))
-            deckVM.performSwipe(action, library: library)
-            throwOffset = .zero
-            isAnimatingThrow = false
+            try? await Task.sleep(for: .milliseconds(235))
+            // Seamless 0-pixel handoff: card B is already at depth-0 scale/position, so disable animations on pop
+            var handoffTx = Transaction()
+            handoffTx.disablesAnimations = true
+            withTransaction(handoffTx) {
+                deckVM.performSwipe(action, library: library)
+                throwingCardID = nil
+                throwOffset = .zero
+            }
         }
     }
 

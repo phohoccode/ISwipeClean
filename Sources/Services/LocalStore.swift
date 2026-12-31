@@ -7,6 +7,36 @@ struct PersistedAppState: Codable, Sendable, Equatable {
     var dailyGoal: Int = 20
     var autoPlayVideos: Bool = true
     var hapticsEnabled: Bool = true
+    var soundEffectsEnabled: Bool = true
+
+    init(
+        reviewedIDs: Set<String> = [],
+        pendingTrashIDs: [String] = [],
+        stats: CleanupStats = CleanupStats(),
+        dailyGoal: Int = 20,
+        autoPlayVideos: Bool = true,
+        hapticsEnabled: Bool = true,
+        soundEffectsEnabled: Bool = true
+    ) {
+        self.reviewedIDs = reviewedIDs
+        self.pendingTrashIDs = pendingTrashIDs
+        self.stats = stats
+        self.dailyGoal = dailyGoal
+        self.autoPlayVideos = autoPlayVideos
+        self.hapticsEnabled = hapticsEnabled
+        self.soundEffectsEnabled = soundEffectsEnabled
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        reviewedIDs = try c.decodeIfPresent(Set<String>.self, forKey: .reviewedIDs) ?? []
+        pendingTrashIDs = try c.decodeIfPresent([String].self, forKey: .pendingTrashIDs) ?? []
+        stats = try c.decodeIfPresent(CleanupStats.self, forKey: .stats) ?? CleanupStats()
+        dailyGoal = try c.decodeIfPresent(Int.self, forKey: .dailyGoal) ?? 20
+        autoPlayVideos = try c.decodeIfPresent(Bool.self, forKey: .autoPlayVideos) ?? true
+        hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? true
+        soundEffectsEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundEffectsEnabled) ?? true
+    }
 }
 
 actor LocalStore {

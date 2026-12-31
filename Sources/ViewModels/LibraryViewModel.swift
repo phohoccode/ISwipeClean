@@ -25,6 +25,9 @@ final class LibraryViewModel {
     var hapticsEnabled: Bool = true {
         didSet { scheduleSave() }
     }
+    var soundEffectsEnabled: Bool = true {
+        didSet { scheduleSave() }
+    }
 
     var monthBuckets: [MonthBucket] = []
     var assetInfoCache: [String: AssetFileInfo] = [:]
@@ -87,6 +90,7 @@ final class LibraryViewModel {
         dailyGoal = saved.dailyGoal
         autoPlayVideos = saved.autoPlayVideos
         hapticsEnabled = saved.hapticsEnabled
+        soundEffectsEnabled = saved.soundEffectsEnabled
 
         authorizationStatus = photoService.authorizationStatus
         if hasPhotoAccess {
@@ -478,6 +482,9 @@ final class LibraryViewModel {
                 idsToDelete.count,
                 SizeFormatter.compactString(fromBytes: bytesToFree)
             )
+            if soundEffectsEnabled {
+                SoundEffectService.shared.playTrashCleanChill()
+            }
             scheduleSave()
             await reloadLibrary()
         } catch let nsError as NSError {
@@ -506,7 +513,8 @@ final class LibraryViewModel {
             stats: stats,
             dailyGoal: dailyGoal,
             autoPlayVideos: autoPlayVideos,
-            hapticsEnabled: hapticsEnabled
+            hapticsEnabled: hapticsEnabled,
+            soundEffectsEnabled: soundEffectsEnabled
         )
         saveTask = Task {
             try? await Task.sleep(for: .milliseconds(250))

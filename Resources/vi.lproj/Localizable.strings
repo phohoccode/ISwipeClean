@@ -127,9 +127,13 @@
 "stats.settings.language.en" = "English";
 "stats.settings.autoplay_video" = "Tự phát video trên thẻ";
 "stats.settings.haptics" = "Phản hồi rung (Haptic)";
+"stats.settings.sounds" = "Âm thanh hiệu ứng";
 "stats.settings.photo_permission" = "Quyền thư viện Ảnh";
 "stats.settings.reset_reviewed" = "Đặt lại lịch sử \"Đã duyệt\"";
 "stats.settings.reset_reviewed.confirm.title" = "Đặt lại lịch sử Đã duyệt?";
 "stats.settings.reset_reviewed.confirm.message" = "Bạn có thể quẹt lại toàn bộ thư viện từ đầu. Thống kê dung lượng đã giải phóng và Giỏ chờ xóa hiện tại vẫn được giữ nguyên.";
 "stats.settings.reset_reviewed.confirm.action" = "Đặt lại";
+"stats.about.section" = "Thông tin";
+"stats.about.github" = "Mã nguồn mở (GitHub)";
+"stats.about.version" = "Phiên bản";
 "stats.footer.github" = "GitHub • @phohoccode";

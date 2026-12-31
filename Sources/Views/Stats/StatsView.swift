@@ -127,6 +127,7 @@ struct StatsView: View {
 
                     Toggle(l10n.t("stats.settings.autoplay_video"), isOn: $bindableLibrary.autoPlayVideos)
                     Toggle(l10n.t("stats.settings.haptics"), isOn: $bindableLibrary.hapticsEnabled)
+                    Toggle(l10n.t("stats.settings.sounds"), isOn: $bindableLibrary.soundEffectsEnabled)
 
                     // Photo Library Permission Row
                     HStack {
@@ -157,21 +158,52 @@ struct StatsView: View {
                     Button(role: .destructive) {
                         showResetConfirm = true
                     } label: {
-                        Label(l10n.t("stats.settings.reset_reviewed"), systemImage: "arrow.counterclockwise")
+                        Label {
+                            Text(l10n.t("stats.settings.reset_reviewed"))
+                        } icon: {
+                            Image(systemName: "arrow.counterclockwise")
+                                .foregroundStyle(.red)
+                        }
+                        .foregroundStyle(.red)
                     }
-                } footer: {
+                    .tint(.red)
+                }
+
+                // About & Author Attribution (GitHub)
+                Section(l10n.t("stats.about.section")) {
                     if let githubURL = URL(string: "https://github.com/phohoccode/ISwipeClean") {
                         Link(destination: githubURL) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "chevron.left.forwardslash.chevron.right")
-                                    .font(.caption2.weight(.semibold))
-                                Text(l10n.t("stats.footer.github"))
-                                    .font(.footnote.weight(.medium))
+                            HStack(spacing: 12) {
+                                Label {
+                                    Text(l10n.t("stats.about.github"))
+                                        .foregroundStyle(.primary)
+                                } icon: {
+                                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                                Spacer(minLength: 8)
+                                Text("@phohoccode")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
                             }
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.top, 10)
                         }
+                    }
+
+                    HStack {
+                        Label {
+                            Text(l10n.t("stats.about.version"))
+                        } icon: {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(appVersionString)
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -179,20 +211,25 @@ struct StatsView: View {
             }
             .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
-            .confirmationDialog(
+            .alert(
                 l10n.t("stats.settings.reset_reviewed.confirm.title"),
-                isPresented: $showResetConfirm,
-                titleVisibility: .visible
+                isPresented: $showResetConfirm
             ) {
+                Button(l10n.t("common.cancel"), role: .cancel) {}
                 Button(l10n.t("stats.settings.reset_reviewed.confirm.action"), role: .destructive) {
                     library.resetReviewedHistory()
                     onDidResetHistory()
                 }
-                Button(l10n.t("common.cancel"), role: .cancel) {}
             } message: {
                 Text(l10n.t("stats.settings.reset_reviewed.confirm.message"))
             }
         }
+    }
+
+    private var appVersionString: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        return "\(version) (\(build))"
     }
 
     private func statTile(title: String, value: String, icon: String, tint: Color) -> some View {
