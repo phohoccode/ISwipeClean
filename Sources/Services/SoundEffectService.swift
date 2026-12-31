@@ -22,7 +22,7 @@ final class SoundEffectService {
 
         do {
             let audioPlayer = try AVAudioPlayer(contentsOf: url)
-            audioPlayer.volume = 0.85
+            audioPlayer.volume = 0.42
             audioPlayer.prepareToPlay()
             audioPlayer.play()
             self.player = audioPlayer

@@ -115,4 +115,19 @@ struct CleanupStats: Codable, Sendable, Equatable {
         }
         return streak
     }
+
+    var totalReviewedCount: Int {
+        dailyLogs.values.reduce(0) { $0 + $1.reviewedCount }
+    }
+
+    func bestDayReviewedCount() -> Int {
+        dailyLogs.values.map(\.reviewedCount).max() ?? 0
+    }
+
+    func averageLast7Days(asOf now: Date = .now, calendar: Calendar = .current) -> Double {
+        let points = last7Days(asOf: now, calendar: calendar)
+        guard !points.isEmpty else { return 0 }
+        let total = points.reduce(0) { $0 + $1.reviewedCount }
+        return Double(total) / Double(points.count)
+    }
 }

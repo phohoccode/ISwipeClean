@@ -112,38 +112,14 @@ struct BrowseView: View {
 
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(l10n.t("browse.summary.freed"))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text(SizeFormatter.compactString(fromBytes: library.stats.totalBytesFreed))
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                }
-
-                Spacer()
-
-                if library.trashCount > 0 {
-                    Button {
-                        onOpenTrash()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "trash.fill")
-                                .font(.caption.weight(.semibold))
-                            Text("\(library.trashCount)")
-                                .font(.subheadline.weight(.semibold))
-                                .monospacedDigit()
-                        }
-                        .foregroundStyle(.red)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .contentShape(.capsule)
-                        .glassEffect(.regular.tint(.red.opacity(0.14)).interactive(), in: .capsule)
-                    }
-                    .buttonStyle(.plain)
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(l10n.t("browse.summary.freed"))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text(SizeFormatter.compactString(fromBytes: library.stats.totalBytesFreed))
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
             }
 
             VStack(alignment: .leading, spacing: 6) {
