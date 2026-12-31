@@ -74,32 +74,39 @@ struct ZoomPreviewSheet: View {
                     Spacer()
 
                     VStack(spacing: 12) {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 6) {
                             Text(l10n.cardDateString(for: item.creationDate))
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.white)
+                                .lineLimit(1)
 
                             if item.pixelWidth > 0 && item.pixelHeight > 0 {
-                                Text("•")
+                                Text("·")
                                     .foregroundStyle(.white.opacity(0.6))
                                 Text(l10n.t("zoom.dimensions", item.pixelWidth, item.pixelHeight))
                                     .font(.footnote)
                                     .monospacedDigit()
                                     .foregroundStyle(.white.opacity(0.85))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
 
                             if let info = fileInfo, info.byteSize > 0 {
-                                Text("•")
+                                Text("·")
                                     .foregroundStyle(.white.opacity(0.6))
                                 Text(SizeFormatter.compactString(fromBytes: info.byteSize))
                                     .font(.footnote.weight(.semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
                         }
+                        .minimumScaleFactor(0.75)
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
+                        .frame(height: 36)
                         .glassEffect(.regular, in: .capsule)
+                        .padding(.horizontal, 16)
 
                         if let onRestoreFromTrash {
                             Button {
@@ -108,6 +115,8 @@ struct ZoomPreviewSheet: View {
                             } label: {
                                 Label(l10n.t("zoom.restore"), systemImage: "arrow.uturn.backward")
                                     .font(.headline)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 4)
                             }

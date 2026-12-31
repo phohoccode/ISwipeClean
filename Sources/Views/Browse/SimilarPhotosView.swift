@@ -195,6 +195,7 @@ struct SimilarPhotosView: View {
             VStack(spacing: 8) {
                 Text(l10n.t("similar.scanning.title"))
                     .font(.title3.weight(.bold))
+                    .multilineTextAlignment(.center)
                 Text(l10n.t(
                     "similar.scanning.progress",
                     library.smartScanProgress.scanned,
@@ -203,6 +204,8 @@ struct SimilarPhotosView: View {
                 .font(.subheadline)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
             }
 
             ProgressView(value: library.smartScanProgress.fraction)
@@ -266,6 +269,8 @@ struct SimilarPhotosView: View {
                 Text(l10n.t("similar.summary.groups", library.similarGroups.count))
                     .font(.headline)
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Text(l10n.t(
                     "similar.summary.savings",
                     totalSelectedTrashCount,
@@ -274,6 +279,8 @@ struct SimilarPhotosView: View {
                 .font(.caption)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
             }
             Spacer(minLength: 0)
         }
@@ -296,6 +303,8 @@ struct SimilarPhotosView: View {
                         ))
                         .fontWeight(.semibold)
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -333,23 +342,27 @@ private struct SimilarGroupCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(l10n.t("similar.group.header", group.count))
                         .font(.subheadline.weight(.bold))
                         .monospacedDigit()
+                        .lineLimit(1)
                     if let date = group.creationDate {
                         Text(l10n.cardDateString(for: date))
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 4)
                 if groupSavingsBytes > 0 {
                     Text(SizeFormatter.compactString(fromBytes: groupSavingsBytes))
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(.red)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Color.red.opacity(0.12), in: Capsule())
@@ -381,6 +394,8 @@ private struct SimilarGroupCard: View {
                         Text(l10n.t("similar.group.clean_cta", keepIDs.count, trashCount))
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
@@ -431,6 +446,8 @@ private struct SimilarPhotoTile: View {
                         Text(l10n.t("similar.badge.best"))
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
                             .background(Color.green.gradient, in: Capsule())
@@ -453,6 +470,8 @@ private struct SimilarPhotoTile: View {
                             .font(.system(size: 10, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     Spacer()
                     Button(action: onInspect) {

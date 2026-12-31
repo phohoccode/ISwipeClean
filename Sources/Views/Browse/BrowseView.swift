@@ -15,6 +15,7 @@ struct BrowseView: View {
 
     let onSelectFilter: (DeckFilter) -> Void
     let onOpenTrash: () -> Void
+    let onManualRefresh: () -> Void
 
     @State private var groupMode: BrowseGroupMode = .months
     @State private var showSimilarSheet = false
@@ -32,11 +33,7 @@ struct BrowseView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 CompactHeaderBar(title: l10n.t("browse.title")) {
-                    Button {
-                        Task {
-                            await library.reloadLibrary()
-                        }
-                    } label: {
+                    Button(action: onManualRefresh) {
                         Group {
                             if library.isLoadingLibrary {
                                 ProgressView()
@@ -145,15 +142,18 @@ struct BrowseView: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
+                HStack(spacing: 8) {
                     Text(l10n.t("browse.summary.progress"))
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.secondary)
-                    Spacer()
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
                     Text(l10n.t("browse.summary.reviewed_of_total", library.reviewedExistingCount, library.totalLibraryCount))
                         .font(.footnote.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
 
                 ProgressView(value: library.overallProgress)
@@ -210,6 +210,7 @@ struct BrowseView: View {
                             Text(l10n.t("similar.title"))
                                 .font(.body.weight(.semibold))
                                 .foregroundStyle(.primary)
+                                .lineLimit(1)
                             Text(similarSubtitle)
                                 .font(.caption)
                                 .monospacedDigit()
@@ -224,15 +225,21 @@ struct BrowseView: View {
                                 .font(.caption.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(Color.accentColor)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         } else if library.hasCompletedSimilarScan {
                             Text("\(library.similarGroups.count)")
                                 .font(.subheadline.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(library.similarGroups.isEmpty ? .secondary : .primary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         } else {
                             Text(l10n.t("browse.smart.scan"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(Color.accentColor)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
 
                         Image(systemName: "chevron.right")
@@ -270,6 +277,7 @@ struct BrowseView: View {
                                 Text(l10n.t("filter.blurry.title"))
                                     .font(.body.weight(.semibold))
                                     .foregroundStyle(.primary)
+                                    .lineLimit(1)
                                 Text(blurrySubtitle)
                                     .font(.caption)
                                     .monospacedDigit()
@@ -284,11 +292,15 @@ struct BrowseView: View {
                                     .font(.caption.weight(.semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(.orange)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             } else if library.hasCompletedBlurryScan {
                                 Text("\(blurryCount)")
                                     .font(.subheadline.weight(.semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(blurryCount > 0 ? .primary : .secondary)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.tertiary)
@@ -296,6 +308,8 @@ struct BrowseView: View {
                                 Text(l10n.t("browse.smart.scan"))
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(Color.accentColor)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.tertiary)
@@ -316,6 +330,8 @@ struct BrowseView: View {
                             Text(l10n.t("common.cancel"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.red)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                                 .background(Color.red.opacity(0.12), in: Capsule())
@@ -406,6 +422,7 @@ struct BrowseView: View {
                 Text(filter.title(l10n: l10n))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
                 Text(filter.subtitle(l10n: l10n))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -419,14 +436,17 @@ struct BrowseView: View {
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(count > 0 ? .primary : .secondary)
+                    .lineLimit(1)
 
                 if let bytes, bytes > 0, count > 0 {
                     Text(SizeFormatter.compactString(fromBytes: bytes))
                         .font(.caption2.weight(.medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
+            .fixedSize(horizontal: true, vertical: false)
 
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
@@ -550,18 +570,22 @@ struct BrowseView: View {
                     Text(l10n.monthTitle(year: bucket.year, month: bucket.month))
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
 
                     HStack(spacing: 6) {
                         Text(l10n.t("common.items_count", bucket.totalCount))
                             .monospacedDigit()
+                            .lineLimit(1)
                         if let bytes = bucket.cachedBytes {
-                            Text("•")
+                            Text("·")
                             Text(SizeFormatter.compactString(fromBytes: bytes))
                                 .monospacedDigit()
+                                .lineLimit(1)
                         }
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
 
                 Spacer(minLength: 8)
@@ -573,12 +597,16 @@ struct BrowseView: View {
                         Text(l10n.t("browse.month.completed"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.green)
+                            .lineLimit(1)
                     }
+                    .fixedSize(horizontal: true, vertical: false)
                 } else {
                     Text("\(bucket.reviewedPercent)%")
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
                 Image(systemName: "chevron.right")
@@ -615,14 +643,17 @@ struct BrowseView: View {
                     HStack(spacing: 6) {
                         Text(l10n.t("common.items_count", bucket.totalCount))
                             .monospacedDigit()
+                            .lineLimit(1)
                         if let bytes = bucket.cachedBytes {
-                            Text("•")
+                            Text("·")
                             Text(SizeFormatter.compactString(fromBytes: bytes))
                                 .monospacedDigit()
+                                .lineLimit(1)
                         }
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
 
                 Spacer(minLength: 8)
@@ -635,6 +666,8 @@ struct BrowseView: View {
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
                 Image(systemName: "chevron.right")

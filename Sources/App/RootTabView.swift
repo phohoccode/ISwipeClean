@@ -33,6 +33,9 @@ struct RootTabView: View {
                                 },
                                 onOpenTrash: {
                                     selectedTab = .trash
+                                },
+                                onManualRefresh: {
+                                    triggerManualRefreshWithSplash()
                                 }
                             )
                         }
@@ -131,6 +134,27 @@ struct RootTabView: View {
         selectedTab = .swipe
         Task {
             await deckVM.loadDeck(filter: filter, library: library)
+        }
+    }
+
+    private func triggerManualRefreshWithSplash() {
+        guard !isShowingLaunchSplash else { return }
+        withAnimation(.easeIn(duration: 0.2)) {
+            isShowingLaunchSplash = true
+        }
+        Task {
+            let start = ContinuousClock.now
+            await library.reloadLibrary()
+            if hasLoadedInitialDeck {
+                deckVM.syncAfterLibraryChange(library: library)
+            }
+            let elapsed = ContinuousClock.now - start
+            if elapsed < .milliseconds(780) {
+                try? await Task.sleep(for: .milliseconds(780) - elapsed)
+            }
+            withAnimation(.easeOut(duration: 0.36)) {
+                isShowingLaunchSplash = false
+            }
         }
     }
 }

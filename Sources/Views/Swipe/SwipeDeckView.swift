@@ -66,23 +66,26 @@ struct SwipeDeckView: View {
                     .padding(.horizontal, 16)
                     .zIndex(10)
 
-                ActionDockView(
-                    canUndo: deckVM.canUndo || pendingThrowAction != nil,
-                    isDisabled: deckVM.topCard == nil || deckVM.isPreparingDeck,
-                    onUndo: {
-                        flushPendingThrowIfNeeded()
-                        deckVM.undo(library: library)
-                        if library.hapticsEnabled {
-                            commitHapticTrigger &+= 1
-                        }
-                    },
-                    onDelete: { triggerProgrammaticSwipe(.trash) },
-                    onFavorite: { triggerProgrammaticSwipe(.favorite) },
-                    onKeep: { triggerProgrammaticSwipe(.keep) }
-                )
-                .padding(.top, 16)
-                .padding(.bottom, 14)
-                .zIndex(20)
+                if !deckVM.visibleCards.isEmpty && !deckVM.isPreparingDeck {
+                    ActionDockView(
+                        canUndo: deckVM.canUndo || pendingThrowAction != nil,
+                        isDisabled: deckVM.topCard == nil || deckVM.isPreparingDeck,
+                        onUndo: {
+                            flushPendingThrowIfNeeded()
+                            deckVM.undo(library: library)
+                            if library.hapticsEnabled {
+                                commitHapticTrigger &+= 1
+                            }
+                        },
+                        onDelete: { triggerProgrammaticSwipe(.trash) },
+                        onFavorite: { triggerProgrammaticSwipe(.favorite) },
+                        onKeep: { triggerProgrammaticSwipe(.keep) }
+                    )
+                    .padding(.top, 16)
+                    .padding(.bottom, 14)
+                    .zIndex(20)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
             }
             .background(Color(.systemGroupedBackground))
             .toolbar(.hidden, for: .navigationBar)
@@ -435,10 +438,27 @@ struct SwipeDeckView: View {
                 Button(action: onOpenBrowse) {
                     Text(l10n.t("swipe.empty.browse_more"))
                         .fontWeight(.semibold)
+                        .lineLimit(1)
                         .frame(maxWidth: 260)
                 }
                 .buttonStyle(.glass)
                 .controlSize(.large)
+
+                if deckVM.canUndo {
+                    Button {
+                        deckVM.undo(library: library)
+                        if library.hapticsEnabled {
+                            commitHapticTrigger &+= 1
+                        }
+                    } label: {
+                        Label(l10n.t("swipe.action.undo"), systemImage: "arrow.uturn.backward")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 6)
+                }
             }
             .padding(.top, 6)
         }

@@ -30,8 +30,9 @@ struct TrashBasketView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
+                                .frame(height: 36)
                                 .contentShape(.capsule)
                                 .glassEffect(.regular.interactive(), in: .capsule)
                         }
@@ -182,6 +183,8 @@ struct TrashBasketView: View {
                         ))
                         .fontWeight(.semibold)
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -308,15 +311,19 @@ private struct TrashThumbnailCell: View {
                                 .font(.system(size: 10, weight: .semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
 
-                        Spacer(minLength: 0)
+                        Spacer(minLength: 2)
 
                         if item.isVideo {
                             Text(item.formattedDuration)
                                 .font(.system(size: 10, weight: .semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                     }
                     .padding(.horizontal, 6)

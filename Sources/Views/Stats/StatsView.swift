@@ -90,14 +90,17 @@ struct StatsView: View {
                         let maxY = max(library.dailyGoal, points.map(\.reviewedCount).max() ?? 0, 10)
 
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack {
+                            HStack(spacing: 8) {
                                 Text(l10n.t("stats.chart.title"))
                                     .font(.headline)
-                                Spacer()
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
                                 Text(l10n.t("stats.chart.today_progress", todayCount, library.dailyGoal))
                                     .font(.caption.weight(.semibold))
                                     .monospacedDigit()
                                     .foregroundStyle(todayCount >= library.dailyGoal ? .green : .secondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                             }
 
                             Chart {
@@ -148,12 +151,14 @@ struct StatsView: View {
                                 ProgressView(value: library.overallProgress)
                                     .tint(.accentColor)
 
-                                HStack {
+                                HStack(spacing: 8) {
                                     Text(l10n.t("browse.summary.reviewed_of_total", library.reviewedExistingCount, library.totalLibraryCount))
                                         .font(.caption)
                                         .monospacedDigit()
                                         .foregroundStyle(.secondary)
-                                    Spacer()
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.82)
+                                    Spacer(minLength: 4)
                                     if library.trashCount > 0 {
                                         Text(l10n.t(
                                             "stats.breakdown.pending_trash",
@@ -163,6 +168,8 @@ struct StatsView: View {
                                         .font(.caption.weight(.medium))
                                         .monospacedDigit()
                                         .foregroundStyle(.red)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                     }
                                 }
                             }
@@ -273,15 +280,20 @@ struct StatsView: View {
                 .frame(width: 24)
             Text(title)
                 .foregroundStyle(.primary)
-            Spacer()
+                .lineLimit(1)
+            Spacer(minLength: 6)
             Text("\(count)")
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             Text("(\(percent)%)")
                 .font(.caption)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .frame(minWidth: 40, alignment: .trailing)
         }
     }
@@ -294,11 +306,14 @@ struct StatsView: View {
                 .frame(width: 24)
             Text(title)
                 .foregroundStyle(.primary)
-            Spacer()
+                .lineLimit(1)
+            Spacer(minLength: 6)
             Text(value)
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
     }
 

@@ -39,7 +39,7 @@
 "browse.summary.reviewed_of_total" = "%d / %d items reviewed";
 "browse.summary.continue" = "Continue Swiping";
 "browse.summary.pending_trash" = "%d items in trash basket";
-"browse.section.smart" = "Smart Cleanup (On-Device AI)";
+"browse.section.smart" = "Smart Cleanup";
 "browse.smart.scan" = "Scan";
 "browse.section.quick_filters" = "Quick Filters";
 "browse.section.months" = "By Month";
@@ -57,11 +57,11 @@
 "filter.screenshots.title" = "Old Screenshots";
 "filter.screenshots.subtitle" = "Oldest screenshots surfaced first";
 "filter.heavy_videos.title" = "Heaviest Videos";
-"filter.heavy_videos.subtitle" = "Sorted largest → smallest to free GB fast";
+"filter.heavy_videos.subtitle" = "Largest → smallest to free GB";
 "filter.on_this_day.title" = "On This Day";
 "filter.on_this_day.subtitle" = "Photos from this day in past years";
 "filter.blurry.title" = "Blurry & Too Dark";
-"filter.blurry.subtitle" = "Offline sharpness & exposure analysis";
+"filter.blurry.subtitle" = "Find blurry & dark shots";
 "filter.month.subtitle" = "Clean up by month";
 "filter.album.subtitle" = "Clean up by album";
 
@@ -171,7 +171,7 @@
 
 /* Similar Photos (Apple Vision) */
 "similar.title" = "Similar & Duplicate Photos";
-"similar.row.subtitle" = "Cluster near-identical shots with Apple Vision";
+"similar.row.subtitle" = "Cluster similar shots (Vision)";
 "similar.scanning.title" = "Analyzing with Apple Vision…";
 "similar.scanning.progress" = "Scanned %d / %d photos (100%% on-device)";
 "similar.empty.title" = "No Similar Clusters Found!";

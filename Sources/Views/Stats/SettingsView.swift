@@ -45,10 +45,13 @@ struct SettingsView: View {
                 Section(l10n.t("stats.settings.photo_permission")) {
                     HStack {
                         Label(l10n.t("stats.settings.access_level"), systemImage: "photo.on.rectangle")
-                        Spacer()
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
                         Text(permissionStatusLabel)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(permissionStatusColor)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
 
                     if library.isLimitedAccess {
@@ -110,15 +113,18 @@ struct SettingsView: View {
                     HStack {
                         Label {
                             Text(l10n.t("stats.about.version"))
+                                .lineLimit(1)
                         } icon: {
                             Image(systemName: "info.circle")
                                 .foregroundStyle(.secondary)
                         }
-                        Spacer()
+                        Spacer(minLength: 6)
                         Text(appVersionString)
                             .font(.subheadline)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                 }
             }

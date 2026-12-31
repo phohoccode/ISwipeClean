@@ -39,7 +39,7 @@
 "browse.summary.reviewed_of_total" = "%d / %d mục đã duyệt";
 "browse.summary.continue" = "Tiếp tục quẹt";
 "browse.summary.pending_trash" = "%d mục trong giỏ xóa";
-"browse.section.smart" = "Dọn thông minh (AI Offline)";
+"browse.section.smart" = "Dọn thông minh";
 "browse.smart.scan" = "Quét";
 "browse.section.quick_filters" = "Dọn nhanh";
 "browse.section.months" = "Theo tháng";
@@ -57,11 +57,11 @@
 "filter.screenshots.title" = "Screenshots cũ";
 "filter.screenshots.subtitle" = "Ưu tiên ảnh chụp màn hình cũ nhất";
 "filter.heavy_videos.title" = "Video nặng nhất";
-"filter.heavy_videos.subtitle" = "Sắp xếp lớn → nhỏ để nhẹ máy nhanh";
+"filter.heavy_videos.subtitle" = "Sắp xếp lớn → nhỏ để nhẹ máy";
 "filter.on_this_day.title" = "Ngày này năm xưa";
 "filter.on_this_day.subtitle" = "Ảnh cùng ngày của các năm trước";
 "filter.blurry.title" = "Ảnh mờ / rung / quá tối";
-"filter.blurry.subtitle" = "Phân tích độ nét & ánh sáng ngoại tuyến";
+"filter.blurry.subtitle" = "Lọc ảnh mờ nét & thiếu sáng";
 "filter.month.subtitle" = "Dọn ảnh theo tháng";
 "filter.album.subtitle" = "Dọn ảnh theo Album";
 
@@ -171,7 +171,7 @@
 
 /* Similar Photos (Apple Vision) */
 "similar.title" = "Ảnh trùng & na ná nhau";
-"similar.row.subtitle" = "Gom cụm chụp giống nhau bằng Apple Vision";
+"similar.row.subtitle" = "Gom ảnh giống nhau (Vision)";
 "similar.scanning.title" = "Đang phân tích bằng Apple Vision…";
 "similar.scanning.progress" = "Đã quét %d / %d ảnh (100%% trên máy)";
 "similar.empty.title" = "Không có ảnh trùng lặp!";

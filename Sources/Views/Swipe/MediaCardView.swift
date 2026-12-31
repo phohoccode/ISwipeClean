@@ -143,7 +143,7 @@ struct MediaCardView: View {
     private var topOverlay: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
-                // Left media type + iCloud + favorite badges
+                // Left media type + compact 34pt circular status badges
                 HStack(spacing: 6) {
                     mediaTypeBadge
 
@@ -151,28 +151,17 @@ struct MediaCardView: View {
                         Image(systemName: "icloud")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .glassEffect(.regular, in: .capsule)
+                            .frame(width: 34, height: 34)
+                            .glassEffect(.regular, in: .circle)
                             .accessibilityLabel(l10n.t("swipe.badge.icloud"))
-                    }
-
-                    if let q = library.qualityScoreByID[item.id], q.isLowQuality {
-                        Text(l10n.t(q.isTooDark ? "swipe.badge.dark" : "swipe.badge.blurry"))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .glassEffect(.regular.tint(.orange.opacity(0.35)), in: .capsule)
                     }
 
                     if item.isFavorite {
                         Image(systemName: "heart.fill")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.pink)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .glassEffect(.regular.tint(.pink.opacity(0.18)), in: .capsule)
+                            .frame(width: 34, height: 34)
+                            .glassEffect(.regular.tint(.pink.opacity(0.18)), in: .circle)
                             .accessibilityLabel(l10n.t("swipe.badge.favorite"))
                     }
                 }
@@ -285,24 +274,46 @@ struct MediaCardView: View {
 
     private var bottomMetadata: some View {
         HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(l10n.cardDateString(for: item.creationDate))
-                    .font(.headline.weight(.semibold))
+            VStack(alignment: .leading, spacing: 5) {
+                if let q = library.qualityScoreByID[item.id], q.isLowQuality {
+                    HStack(spacing: 5) {
+                        Image(systemName: q.isTooDark ? "moon.fill" : "aqi.medium")
+                            .font(.caption2.weight(.bold))
+                        Text(l10n.t(q.isTooDark ? "swipe.badge.dark" : "swipe.badge.blurry"))
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                    }
                     .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
-
-                HStack(spacing: 8) {
-                    if let age = l10n.relativeAgeText(for: item.creationDate) {
-                        Text(age)
-                    }
-                    if item.pixelWidth > 0 && item.pixelHeight > 0 {
-                        Text("•")
-                        Text("\(item.pixelWidth)×\(item.pixelHeight)")
-                            .monospacedDigit()
-                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .glassEffect(.regular.tint(.orange.opacity(0.42)), in: .capsule)
                 }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.white.opacity(0.84))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(l10n.cardDateString(for: item.creationDate))
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+
+                    HStack(spacing: 6) {
+                        if let age = l10n.relativeAgeText(for: item.creationDate) {
+                            Text(age)
+                                .lineLimit(1)
+                        }
+                        if item.pixelWidth > 0 && item.pixelHeight > 0 {
+                            Text("·")
+                            Text("\(item.pixelWidth)×\(item.pixelHeight)")
+                                .monospacedDigit()
+                                .lineLimit(1)
+                        }
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.84))
+                    .minimumScaleFactor(0.85)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -381,7 +392,9 @@ struct MediaCardView: View {
             Text(title)
                 .font(.title3.weight(.heavy))
                 .tracking(1.2)
+                .lineLimit(1)
         }
+        .fixedSize(horizontal: true, vertical: false)
         .foregroundStyle(color)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
