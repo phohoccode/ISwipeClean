@@ -72,6 +72,7 @@ private final class CardVideoController {
         }
 
         if activeAssetID == assetID, let player {
+            updateAudioSession(isMuted: isMuted)
             player.isMuted = isMuted
             player.play()
             return
@@ -90,6 +91,7 @@ private final class CardVideoController {
             guard self.activeAssetID == assetID, let playerItem else { return }
 
             let newPlayer = AVPlayer(playerItem: playerItem)
+            self.updateAudioSession(isMuted: isMuted)
             newPlayer.isMuted = isMuted
             newPlayer.actionAtItemEnd = .none
 
@@ -114,7 +116,19 @@ private final class CardVideoController {
     }
 
     func setMuted(_ isMuted: Bool) {
+        updateAudioSession(isMuted: isMuted)
         player?.isMuted = isMuted
+    }
+
+    private func updateAudioSession(isMuted: Bool) {
+        let session = AVAudioSession.sharedInstance()
+        if isMuted {
+            try? session.setCategory(.ambient, options: [.mixWithOthers])
+        } else {
+            // Allow video sound even when the iPhone hardware Ring/Silent switch is on Mute
+            try? session.setCategory(.playback, options: [.mixWithOthers])
+            try? session.setActive(true)
+        }
     }
 
     func teardown(library: LibraryViewModel) {

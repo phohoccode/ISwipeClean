@@ -42,7 +42,8 @@ final class LibraryViewModel {
     var lowQualityIDs: [String] = []
     var qualityScoreByID: [String: MediaQualityScore] = [:]
     var smartScanProgress = SmartScanProgress()
-    var hasCompletedSmartScan = false
+    var hasCompletedSimilarScan = false
+    var hasCompletedBlurryScan = false
 
     var isBootstrapped = false
     var isLoadingLibrary = false
@@ -55,6 +56,7 @@ final class LibraryViewModel {
     private var saveTask: Task<Void, Never>?
     private var reloadDebounceTask: Task<Void, Never>?
     private var smartScanTask: Task<Void, Never>?
+    private var activeScanToken: UUID?
     private var activeMonthSizeTasks: Set<String> = []
     private var activeAlbumSizeTasks: Set<String> = []
     private var activeFilterSizeTasks: Set<String> = []
@@ -456,7 +458,9 @@ final class LibraryViewModel {
     }
 
     func loadFilterSizeIfNeeded(for filter: DeckFilter) {
+        // Avoid saturating PhotoKit with a full 5,000+ asset resource scan for .allUnreviewed
         guard filter != .quick20,
+              filter != .allUnreviewed,
               !activeFilterSizeTasks.contains(filter.id) else {
             return
         }
@@ -487,42 +491,112 @@ final class LibraryViewModel {
         similarGroups.reduce(0) { $0 + max(0, $1.count - 1) }
     }
 
-    func runSmartScan(force: Bool = false) {
-        if smartScanProgress.isScanning { return }
-        if hasCompletedSmartScan && !force { return }
+    func runSimilarScan(force: Bool = false) {
+        if smartScanProgress.isScanning && smartScanProgress.kind == .similar { return }
+        if hasCompletedSimilarScan && !force { return }
+
+        cancelSmartScan()
 
         let excluded = pendingTrashSet
         let photosToScan = allItems.filter { !$0.isVideo && !excluded.contains($0.id) }
         guard !photosToScan.isEmpty else {
-            hasCompletedSmartScan = true
+            hasCompletedSimilarScan = true
+            hasCompletedBlurryScan = true
             similarGroups = []
             lowQualityIDs = []
             return
         }
 
-        smartScanProgress = SmartScanProgress(scanned: 0, total: photosToScan.count, isScanning: true)
-        smartScanTask?.cancel()
+        let token = UUID()
+        activeScanToken = token
+        smartScanProgress = SmartScanProgress(scanned: 0, total: photosToScan.count, isScanning: true, kind: .similar)
+
         smartScanTask = Task { [weak self] in
             guard let self else { return }
-            let result = await SmartAnalysisService.shared.runFullScan(photos: photosToScan) { scanned, total in
+            let result = await SmartAnalysisService.shared.runSimilarScan(photos: photosToScan) { scanned, total in
                 Task { @MainActor [weak self] in
-                    self?.smartScanProgress = SmartScanProgress(scanned: scanned, total: total, isScanning: true)
+                    guard let self, self.activeScanToken == token, self.smartScanProgress.isScanning else { return }
+                    self.smartScanProgress = SmartScanProgress(scanned: scanned, total: total, isScanning: true, kind: .similar)
                 }
             }
-            guard !Task.isCancelled else { return }
+            guard self.activeScanToken == token, !Task.isCancelled, let result else { return }
+
+            self.activeScanToken = nil
+            self.smartScanTask = nil
             self.similarGroups = result.similarGroups
             self.qualityScoreByID = result.qualityScores
             self.lowQualityIDs = result.lowQualityIDs
-            self.hasCompletedSmartScan = true
-            self.smartScanProgress = SmartScanProgress(scanned: photosToScan.count, total: photosToScan.count, isScanning: false)
+            self.hasCompletedSimilarScan = true
+            self.hasCompletedBlurryScan = true
+            self.smartScanProgress = SmartScanProgress(scanned: photosToScan.count, total: photosToScan.count, isScanning: false, kind: nil)
+            self.pruneSmartResults()
+
+            // Enrich MB savings asynchronously right after results appear immediately
+            Task { [weak self] in
+                await self?.enrichSimilarGroupSizes()
+            }
+        }
+    }
+
+    func runBlurryScan(force: Bool = false) {
+        if smartScanProgress.isScanning && smartScanProgress.kind == .blurry { return }
+        if hasCompletedBlurryScan && !force { return }
+
+        cancelSmartScan()
+
+        let excluded = pendingTrashSet
+        let photosToScan = allItems.filter { !$0.isVideo && !$0.isScreenshot && !excluded.contains($0.id) }
+        guard !photosToScan.isEmpty else {
+            hasCompletedBlurryScan = true
+            lowQualityIDs = []
+            return
+        }
+
+        let token = UUID()
+        activeScanToken = token
+        smartScanProgress = SmartScanProgress(scanned: 0, total: photosToScan.count, isScanning: true, kind: .blurry)
+
+        smartScanTask = Task { [weak self] in
+            guard let self else { return }
+            let result = await SmartAnalysisService.shared.runBlurryOnlyScan(photos: photosToScan) { scanned, total in
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeScanToken == token, self.smartScanProgress.isScanning else { return }
+                    self.smartScanProgress = SmartScanProgress(scanned: scanned, total: total, isScanning: true, kind: .blurry)
+                }
+            }
+            guard self.activeScanToken == token, !Task.isCancelled, let result else { return }
+
+            self.activeScanToken = nil
+            self.smartScanTask = nil
+            for (id, score) in result.qualityScores {
+                self.qualityScoreByID[id] = score
+            }
+            self.lowQualityIDs = result.lowQualityIDs
+            self.hasCompletedBlurryScan = true
+            self.smartScanProgress = SmartScanProgress(scanned: photosToScan.count, total: photosToScan.count, isScanning: false, kind: nil)
             self.pruneSmartResults()
         }
     }
 
     func cancelSmartScan() {
+        activeScanToken = nil
         smartScanTask?.cancel()
         smartScanTask = nil
-        smartScanProgress.isScanning = false
+        smartScanProgress = SmartScanProgress()
+    }
+
+    private func enrichSimilarGroupSizes() async {
+        let allIDs = similarGroups.flatMap(\.itemIDs)
+        guard !allIDs.isEmpty else { return }
+        let sizes = await AssetSizeCache.shared.batchSizes(for: allIDs, priority: .userInitiated)
+        for idx in similarGroups.indices {
+            var map: [String: Int64] = [:]
+            for id in similarGroups[idx].itemIDs {
+                map[id] = sizes[id] ?? 0
+            }
+            similarGroups[idx].bytesByID = map
+        }
+        similarGroups.sort { $0.potentialSavingsBytes > $1.potentialSavingsBytes }
     }
 
     func pruneSmartResults() {

@@ -18,7 +18,7 @@ struct SimilarPhotosView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if library.smartScanProgress.isScanning {
+                if library.smartScanProgress.isScanning && library.smartScanProgress.kind == .similar {
                     scanningView
                 } else if library.similarGroups.isEmpty {
                     emptyView
@@ -57,9 +57,9 @@ struct SimilarPhotosView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if !library.smartScanProgress.isScanning {
+                    if !(library.smartScanProgress.isScanning && library.smartScanProgress.kind == .similar) {
                         Button {
-                            library.runSmartScan(force: true)
+                            library.runSimilarScan(force: true)
                         } label: {
                             Image(systemName: "arrow.clockwise")
                         }
@@ -73,8 +73,8 @@ struct SimilarPhotosView: View {
                 }
             }
             .onAppear {
-                if !library.hasCompletedSmartScan && !library.smartScanProgress.isScanning {
-                    library.runSmartScan()
+                if !library.hasCompletedSimilarScan && !(library.smartScanProgress.isScanning && library.smartScanProgress.kind == .similar) {
+                    library.runSimilarScan()
                 }
             }
             .sheet(item: $inspectedItem) { item in
@@ -209,11 +209,19 @@ struct SimilarPhotosView: View {
                 .tint(.accentColor)
                 .padding(.horizontal, 44)
 
-            Button(l10n.t("common.cancel")) {
+            Button {
                 library.cancelSmartScan()
                 dismiss()
+            } label: {
+                Text(l10n.t("common.cancel"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 10)
+                    .contentShape(.capsule)
+                    .glassEffect(.regular.interactive(), in: .capsule)
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.plain)
             .padding(.top, 8)
 
             Spacer()
@@ -235,7 +243,7 @@ struct SimilarPhotosView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
             Button {
-                library.runSmartScan(force: true)
+                library.runSimilarScan(force: true)
             } label: {
                 Label(l10n.t("similar.rescan"), systemImage: "arrow.clockwise")
                     .fontWeight(.semibold)

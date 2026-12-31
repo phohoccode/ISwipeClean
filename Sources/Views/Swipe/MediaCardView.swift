@@ -179,55 +179,66 @@ struct MediaCardView: View {
 
                 Spacer(minLength: 4)
 
-                // Right size badge + mute + zoom
+                // Right size badge + mute + compare + zoom (single-line guaranteed + high-priority 36pt taps)
                 HStack(spacing: 6) {
                     if let info = fileInfo, info.byteSize > 0 {
                         Text(SizeFormatter.compactString(fromBytes: info.byteSize))
                             .font(.caption.weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .frame(height: 34)
                             .glassEffect(.regular, in: .capsule)
                     }
 
                     if item.isVideo && isTopCard {
-                        Button(action: onToggleMute) {
-                            Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 30, height: 30)
-                                .contentShape(.circle)
-                                .glassEffect(.regular.interactive(), in: .circle)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(l10n.t(isMuted ? "swipe.action.unmute" : "swipe.action.mute"))
+                        Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .contentShape(.circle)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .highPriorityGesture(
+                                TapGesture().onEnded {
+                                    onToggleMute()
+                                }
+                            )
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityLabel(l10n.t(isMuted ? "swipe.action.unmute" : "swipe.action.mute"))
                     }
 
                     if isTopCard && canCompare {
-                        Button(action: onCompare) {
-                            Image(systemName: "rectangle.split.2x1")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 30, height: 30)
-                                .contentShape(.circle)
-                                .glassEffect(.regular.interactive(), in: .circle)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(l10n.t("compare.title"))
+                        Image(systemName: "rectangle.split.2x1")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .contentShape(.circle)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .highPriorityGesture(
+                                TapGesture().onEnded {
+                                    onCompare()
+                                }
+                            )
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityLabel(l10n.t("compare.title"))
                     }
 
                     if isTopCard {
-                        Button(action: onInspect) {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 30, height: 30)
-                                .contentShape(.circle)
-                                .glassEffect(.regular.interactive(), in: .circle)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(l10n.t("swipe.action.zoom"))
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .contentShape(.circle)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .highPriorityGesture(
+                                TapGesture().onEnded {
+                                    onInspect()
+                                }
+                            )
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityLabel(l10n.t("swipe.action.zoom"))
                     }
                 }
             }
@@ -256,8 +267,10 @@ struct MediaCardView: View {
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(.white)
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .frame(height: 34)
         .glassEffect(.regular, in: .capsule)
     }
 

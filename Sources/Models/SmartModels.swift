@@ -54,10 +54,16 @@ struct SimilarGroup: Identifiable, Hashable, Sendable {
     }
 }
 
+enum SmartScanKind: String, Sendable, Equatable {
+    case similar
+    case blurry
+}
+
 struct SmartScanProgress: Sendable, Equatable {
     var scanned: Int = 0
     var total: Int = 0
     var isScanning: Bool = false
+    var kind: SmartScanKind? = nil
 
     var fraction: Double {
         guard total > 0 else { return 0 }

@@ -8,6 +8,23 @@ private final class SyncCGImageBox: @unchecked Sendable {
     var cgImage: CGImage?
 }
 
+private final class ScanCancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
+    }
+}
+
 struct SmartAnalysisResult: Sendable {
     let similarGroups: [SimilarGroup]
     let qualityScores: [String: MediaQualityScore]
@@ -37,13 +54,28 @@ actor SmartAnalysisService {
         return nil
     }
 
-    /// Runs a single fast offline pass using Apple Vision (feature print) + Laplacian sharpness/brightness analysis.
-    /// Processes thumbnails in autoreleasepool so peak memory remains low even on 5,000+ photo libraries.
-    func runFullScan(
+    /// Full Vision + Laplacian scan (finds Similar Photo clusters AND Blurry/Dark shots).
+    /// Returns nil immediately if cancelled; does NOT block on post-scan file-size enrichment.
+    func runSimilarScan(
         photos: [MediaItem],
         onProgress: @escaping @Sendable (Int, Int) -> Void
-    ) async -> SmartAnalysisResult {
-        // Sort newest -> oldest for chronological similarity window
+    ) async -> SmartAnalysisResult? {
+        await runScan(photos: photos, includeVision: true, onProgress: onProgress)
+    }
+
+    /// Fast Blurry & Too Dark scan ONLY (96x96 grayscale Laplacian + luminance, skips Vision Neural Engine).
+    func runBlurryOnlyScan(
+        photos: [MediaItem],
+        onProgress: @escaping @Sendable (Int, Int) -> Void
+    ) async -> SmartAnalysisResult? {
+        await runScan(photos: photos, includeVision: false, onProgress: onProgress)
+    }
+
+    private func runScan(
+        photos: [MediaItem],
+        includeVision: Bool,
+        onProgress: @escaping @Sendable (Int, Int) -> Void
+    ) async -> SmartAnalysisResult? {
         let sorted = photos
             .filter { !$0.isVideo }
             .sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
@@ -54,40 +86,31 @@ actor SmartAnalysisService {
         }
 
         let existingScores = cachedQualityScores
+        let cancelFlag = ScanCancelFlag()
 
-        let result = await Task.detached(priority: .utility) {
-            Self.performScanSync(
-                sortedPhotos: sorted,
-                existingScores: existingScores,
-                onProgress: onProgress
-            )
-        }.value
+        let result: SmartAnalysisResult? = await withTaskCancellationHandler {
+            await Task.detached(priority: .utility) {
+                Self.performScanSync(
+                    sortedPhotos: sorted,
+                    existingScores: existingScores,
+                    includeVision: includeVision,
+                    cancelFlag: cancelFlag,
+                    onProgress: onProgress
+                )
+            }.value
+        } onCancel: {
+            cancelFlag.cancel()
+        }
 
-        // Merge quality scores into cache
+        guard let result, !cancelFlag.isCancelled, !Task.isCancelled else {
+            return nil
+        }
+
         for (id, score) in result.qualityScores {
             cachedQualityScores[id] = score
         }
 
-        // Enrich similar groups with cached file sizes
-        var enrichedGroups = result.similarGroups
-        let allGroupIDs = enrichedGroups.flatMap(\.itemIDs)
-        if !allGroupIDs.isEmpty {
-            let sizes = await AssetSizeCache.shared.batchSizes(for: allGroupIDs, priority: .userInitiated)
-            for idx in enrichedGroups.indices {
-                var map: [String: Int64] = [:]
-                for id in enrichedGroups[idx].itemIDs {
-                    map[id] = sizes[id] ?? 0
-                }
-                enrichedGroups[idx].bytesByID = map
-            }
-            enrichedGroups.sort { $0.potentialSavingsBytes > $1.potentialSavingsBytes }
-        }
-
-        return SmartAnalysisResult(
-            similarGroups: enrichedGroups,
-            qualityScores: result.qualityScores,
-            lowQualityIDs: result.lowQualityIDs
-        )
+        return result
     }
 
     // MARK: - Nonisolated Offline Vision & Sharpness Engine
@@ -95,8 +118,10 @@ actor SmartAnalysisService {
     private nonisolated static func performScanSync(
         sortedPhotos: [MediaItem],
         existingScores: [String: MediaQualityScore],
+        includeVision: Bool,
+        cancelFlag: ScanCancelFlag,
         onProgress: @Sendable (Int, Int) -> Void
-    ) -> SmartAnalysisResult {
+    ) -> SmartAnalysisResult? {
         let total = sortedPhotos.count
         let manager = PHImageManager.default()
         let requestOptions = PHImageRequestOptions()
@@ -105,29 +130,30 @@ actor SmartAnalysisService {
         requestOptions.resizeMode = .fast
         requestOptions.isNetworkAccessAllowed = false
 
-        let targetSize = CGSize(width: 224, height: 224)
+        let targetSize = includeVision ? CGSize(width: 224, height: 224) : CGSize(width: 128, height: 128)
 
-        // Identify which items have a chronological neighbor within 30 minutes (candidates for Vision feature print)
         var needsFeaturePrint = Array(repeating: false, count: total)
         let neighborWindow: TimeInterval = 30 * 60
-        for i in 0..<total {
-            guard let dateI = sortedPhotos[i].creationDate else { continue }
-            if i > 0, let prev = sortedPhotos[i - 1].creationDate, abs(dateI.timeIntervalSince(prev)) <= neighborWindow {
-                needsFeaturePrint[i] = true
-            }
-            if i + 1 < total, let next = sortedPhotos[i + 1].creationDate, abs(dateI.timeIntervalSince(next)) <= neighborWindow {
-                needsFeaturePrint[i] = true
+        if includeVision {
+            for i in 0..<total {
+                guard let dateI = sortedPhotos[i].creationDate else { continue }
+                if i > 0, let prev = sortedPhotos[i - 1].creationDate, abs(dateI.timeIntervalSince(prev)) <= neighborWindow {
+                    needsFeaturePrint[i] = true
+                }
+                if i + 1 < total, let next = sortedPhotos[i + 1].creationDate, abs(dateI.timeIntervalSince(next)) <= neighborWindow {
+                    needsFeaturePrint[i] = true
+                }
             }
         }
 
-        // Batch fetch PHAssets in chunks to minimize PhotoKit overhead
+        // Batch fetch PHAssets in chunks with cancellation checks
         var assetByID: [String: PHAsset] = [:]
         assetByID.reserveCapacity(total)
         let allIDs = sortedPhotos.map(\.id)
         let fetchChunk = 250
         var fStart = 0
         while fStart < allIDs.count {
-            if Task.isCancelled { break }
+            if cancelFlag.isCancelled { return nil }
             let fEnd = min(fStart + fetchChunk, allIDs.count)
             let res = PHAsset.fetchAssets(withLocalIdentifiers: Array(allIDs[fStart..<fEnd]), options: nil)
             res.enumerateObjects { asset, _, _ in
@@ -139,7 +165,6 @@ actor SmartAnalysisService {
         var qualityScores = existingScores
         var lowQualityCandidates: [(id: String, score: Double)] = []
 
-        // Rolling window for Vision similarity clustering (compares against active recent group representatives)
         struct ActiveCluster {
             var items: [MediaItem]
             var anchorPrint: VNFeaturePrintObservation
@@ -149,19 +174,23 @@ actor SmartAnalysisService {
         var activeClusters: [ActiveCluster] = []
         var finishedClusters: [[MediaItem]] = []
 
-        // Distance threshold: VNGenerateImageFeaturePrintRequest rev 2 cosine distance (0..2); ~0.52 matches burst/similar shots
         let cosineThreshold: Float = 0.52
         let legacyEuclideanThreshold: Float = 11.5
 
         for idx in 0..<total {
-            if Task.isCancelled { break }
+            if cancelFlag.isCancelled { return nil }
 
             let item = sortedPhotos[idx]
             autoreleasepool {
                 guard let asset = assetByID[item.id] else { return }
 
                 let alreadyHasQuality = qualityScores[item.id] != nil
-                let needPrint = needsFeaturePrint[idx]
+                let needPrint = includeVision && needsFeaturePrint[idx]
+
+                // Skip screenshots completely in blurry-only mode (fast path)
+                if !includeVision && item.isScreenshot {
+                    return
+                }
 
                 var cgImage: CGImage?
                 if !alreadyHasQuality || needPrint {
@@ -177,6 +206,8 @@ actor SmartAnalysisService {
                     cgImage = box.cgImage
                 }
 
+                if cancelFlag.isCancelled { return }
+
                 // 1) Quality analysis (sharpness + brightness)
                 let qScore: MediaQualityScore?
                 if let existing = qualityScores[item.id] {
@@ -190,14 +221,12 @@ actor SmartAnalysisService {
                 }
 
                 if let qScore, qScore.isLowQuality && !item.isScreenshot {
-                    // Sort worst quality first (darkest or blurriest)
                     let severity = qScore.isTooDark ? -100.0 + qScore.brightness : qScore.sharpness
                     lowQualityCandidates.append((item.id, severity))
                 }
 
                 // 2) Vision Feature Print similarity clustering
                 if needPrint, let cg = cgImage, let itemDate = item.creationDate {
-                    // Retire clusters older than 30 minutes from current itemDate
                     var keptClusters: [ActiveCluster] = []
                     for cluster in activeClusters {
                         if abs(cluster.latestDate.timeIntervalSince(itemDate)) > neighborWindow {
@@ -218,7 +247,6 @@ actor SmartAnalysisService {
                             var dist: Float = .greatestFiniteMagnitude
                             do {
                                 try activeClusters[cIdx].anchorPrint.computeDistance(&dist, to: printObs)
-                                // Revision 2 cosine distances are in [0, 2]; Rev 1 Euclidean distances are ~[0, 35]
                                 let threshold = printObs.requestRevision >= 2 ? cosineThreshold : legacyEuclideanThreshold
                                 if dist <= threshold && dist < bestDist {
                                     bestDist = dist
@@ -243,17 +271,19 @@ actor SmartAnalysisService {
                 }
             }
 
-            if idx % 20 == 0 || idx == total - 1 {
+            if cancelFlag.isCancelled { return nil }
+
+            if idx % 25 == 0 || idx == total - 1 {
                 onProgress(idx + 1, total)
             }
         }
 
-        // Flush remaining active clusters
+        if cancelFlag.isCancelled { return nil }
+
         for cluster in activeClusters where cluster.items.count >= 2 {
             finishedClusters.append(cluster.items)
         }
 
-        // Build SimilarGroup structs with Best-Shot recommendation
         let groups: [SimilarGroup] = finishedClusters.compactMap { items in
             guard items.count >= 2 else { return nil }
             var sharpMap: [String: Double] = [:]
@@ -261,7 +291,6 @@ actor SmartAnalysisService {
                 sharpMap[item.id] = qualityScores[item.id]?.sharpness ?? 0
             }
 
-            // Pick best photo: prefer favorited, then highest sharpness + resolution
             let best = items.max { lhs, rhs in
                 if lhs.isFavorite != rhs.isFavorite {
                     return !lhs.isFavorite && rhs.isFavorite
@@ -329,7 +358,6 @@ actor SmartAnalysisService {
         return computeQuality(from: cg, assetID: assetID, isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot))
     }
 
-    /// Computes grayscale Laplacian edge variance (sharpness) and mean luminance (brightness) on a 96x96 buffer (<0.15ms).
     private nonisolated static func computeQuality(
         from cgImage: CGImage,
         assetID: String,
@@ -361,7 +389,6 @@ actor SmartAnalysisService {
         }
         let meanBrightness = (sumLuminance / Double(pixels.count)) / 255.0
 
-        // 3x3 Laplacian variance on interior pixels
         var lapSum: Double = 0
         var lapSqSum: Double = 0
         let count = Double((width - 2) * (height - 2))

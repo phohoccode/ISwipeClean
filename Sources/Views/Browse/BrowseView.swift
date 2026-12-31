@@ -79,7 +79,7 @@ struct BrowseView: View {
             .sheet(isPresented: $showSimilarSheet) {
                 SimilarPhotosView(onOpenTrash: onOpenTrash)
             }
-            .onChange(of: library.hasCompletedSmartScan) { _, completed in
+            .onChange(of: library.hasCompletedBlurryScan) { _, completed in
                 if completed && pendingOpenBlurryAfterScan {
                     pendingOpenBlurryAfterScan = false
                     onSelectFilter(.blurryOrDark)
@@ -180,24 +180,19 @@ struct BrowseView: View {
 
     // MARK: - Smart Offline AI Cleanup (v2: Vision Similar Photos + Blurry/Dark)
 
+    private var isScanningSimilar: Bool {
+        library.smartScanProgress.isScanning && library.smartScanProgress.kind == .similar
+    }
+
+    private var isScanningBlurry: Bool {
+        library.smartScanProgress.isScanning && library.smartScanProgress.kind == .blurry
+    }
+
     private var smartCleanupSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(l10n.t("browse.section.smart"))
-                    .font(.title3.weight(.bold))
-                Spacer()
-                if library.smartScanProgress.isScanning {
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.mini)
-                        Text("\(Int((library.smartScanProgress.fraction * 100).rounded()))%")
-                            .font(.caption.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .padding(.horizontal, 4)
+            Text(l10n.t("browse.section.smart"))
+                .font(.title3.weight(.bold))
+                .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
                 // 1) Similar Photos (Apple Vision)
@@ -224,7 +219,12 @@ struct BrowseView: View {
 
                         Spacer(minLength: 8)
 
-                        if library.hasCompletedSmartScan {
+                        if isScanningSimilar {
+                            Text("\(Int((library.smartScanProgress.fraction * 100).rounded()))%")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.accentColor)
+                        } else if library.hasCompletedSimilarScan {
                             Text("\(library.similarGroups.count)")
                                 .font(.subheadline.weight(.semibold))
                                 .monospacedDigit()
@@ -248,72 +248,96 @@ struct BrowseView: View {
                 Divider()
                     .padding(.leading, 58)
 
-                // 2) Blurry & Too Dark Photos
-                Button {
-                    if library.hasCompletedSmartScan {
-                        onSelectFilter(.blurryOrDark)
-                    } else {
-                        pendingOpenBlurryAfterScan = true
-                        library.runSmartScan()
-                    }
-                } label: {
-                    let blurryCount = library.unreviewedCount(for: .blurryOrDark)
-                    HStack(spacing: 14) {
-                        Image(systemName: "aqi.medium")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(.orange)
-                            .frame(width: 34, height: 34)
-                            .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(l10n.t("filter.blurry.title"))
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            Text(l10n.t("filter.blurry.subtitle"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                // 2) Blurry & Too Dark Photos (Fast Dedicated Scan)
+                HStack(spacing: 0) {
+                    Button {
+                        if library.hasCompletedBlurryScan {
+                            onSelectFilter(.blurryOrDark)
+                        } else if !isScanningBlurry {
+                            pendingOpenBlurryAfterScan = true
+                            library.runBlurryScan()
                         }
+                    } label: {
+                        let blurryCount = library.unreviewedCount(for: .blurryOrDark)
+                        HStack(spacing: 14) {
+                            Image(systemName: "aqi.medium")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(.orange)
+                                .frame(width: 34, height: 34)
+                                .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
 
-                        Spacer(minLength: 8)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(l10n.t("filter.blurry.title"))
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                Text(blurrySubtitle)
+                                    .font(.caption)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
 
-                        if library.hasCompletedSmartScan {
-                            Text("\(blurryCount)")
-                                .font(.subheadline.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(blurryCount > 0 ? .primary : .secondary)
-                        } else if library.smartScanProgress.isScanning && pendingOpenBlurryAfterScan {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Text(l10n.t("browse.smart.scan"))
+                            Spacer(minLength: 8)
+
+                            if isScanningBlurry {
+                                Text("\(Int((library.smartScanProgress.fraction * 100).rounded()))%")
+                                    .font(.caption.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.orange)
+                            } else if library.hasCompletedBlurryScan {
+                                Text("\(blurryCount)")
+                                    .font(.subheadline.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(blurryCount > 0 ? .primary : .secondary)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            } else {
+                                Text(l10n.t("browse.smart.scan"))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Color.accentColor)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .padding(.leading, 14)
+                        .padding(.trailing, isScanningBlurry ? 8 : 14)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if isScanningBlurry {
+                        Button {
+                            pendingOpenBlurryAfterScan = false
+                            library.cancelSmartScan()
+                        } label: {
+                            Text(l10n.t("common.cancel"))
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(.red)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color.red.opacity(0.12), in: Capsule())
                         }
-
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 12)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
             }
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
     private var similarSubtitle: String {
-        if library.smartScanProgress.isScanning {
+        if isScanningSimilar {
             return l10n.t(
                 "similar.scanning.progress",
                 library.smartScanProgress.scanned,
                 library.smartScanProgress.total
             )
         }
-        if library.hasCompletedSmartScan {
+        if library.hasCompletedSimilarScan {
             if library.similarGroups.isEmpty {
                 return l10n.t("similar.empty.title")
             }
@@ -324,6 +348,17 @@ struct BrowseView: View {
             )
         }
         return l10n.t("similar.row.subtitle")
+    }
+
+    private var blurrySubtitle: String {
+        if isScanningBlurry {
+            return l10n.t(
+                "similar.scanning.progress",
+                library.smartScanProgress.scanned,
+                library.smartScanProgress.total
+            )
+        }
+        return l10n.t("filter.blurry.subtitle")
     }
 
     // MARK: - Quick Filters (with Estimated Storage Size)
