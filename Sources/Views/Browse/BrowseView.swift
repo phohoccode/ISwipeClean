@@ -37,8 +37,22 @@ struct BrowseView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle(l10n.t("browse.title"))
-            .refreshable {
-                await library.reloadLibrary()
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task {
+                            await library.reloadLibrary()
+                        }
+                    } label: {
+                        if library.isLoadingLibrary {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                    }
+                    .disabled(library.isLoadingLibrary)
+                }
             }
         }
     }
@@ -117,6 +131,7 @@ struct BrowseView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
                     }
+                    .buttonStyle(.plain)
                     .glassEffect(.regular.tint(.red.opacity(0.14)).interactive(), in: .capsule)
                 }
             }

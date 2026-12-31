@@ -31,21 +31,20 @@ actor AssetSizeCache {
         memoryCache[assetID]
     }
 
-    func cachedSize(for assetID: String) -> Int64? {
-        memoryCache[assetID]?.byteSize
-    }
-
-    func info(for assetID: String) -> AssetFileInfo {
+    func info(for assetID: String) async -> AssetFileInfo {
         if let cached = memoryCache[assetID] {
             return cached
         }
-        let computed = Self.computeInfoSync(for: assetID)
+        // Compute outside the actor so single-card lookups are never blocked by background month scans.
+        let computed = await Task.detached(priority: .userInitiated) {
+            Self.computeInfoSync(for: assetID)
+        }.value
         memoryCache[assetID] = computed
         schedulePersist()
         return computed
     }
 
-    func batchSizes(for assetIDs: [String]) async -> [String: Int64] {
+    func batchSizes(for assetIDs: [String], priority: TaskPriority = .utility) async -> [String: Int64] {
         var result: [String: Int64] = [:]
         result.reserveCapacity(assetIDs.count)
 
@@ -60,20 +59,21 @@ actor AssetSizeCache {
 
         guard !missing.isEmpty else { return result }
 
-        // Process in chunks so we stay cooperative with task cancellation
+        // Run PHAssetResource lookups off the actor in chunks so high-priority reads (cards, trash) never starve.
         let chunkSize = 80
         var start = 0
         while start < missing.count {
             if Task.isCancelled { break }
             let end = min(start + chunkSize, missing.count)
             let chunk = Array(missing[start..<end])
-            let computedChunk = Self.computeBatchSync(for: chunk)
+            let computedChunk = await Task.detached(priority: priority) {
+                Self.computeBatchSync(for: chunk)
+            }.value
             for (id, info) in computedChunk {
                 memoryCache[id] = info
                 result[id] = info.byteSize
             }
             start = end
-            await Task.yield()
         }
 
         if !missing.isEmpty {
@@ -83,7 +83,7 @@ actor AssetSizeCache {
     }
 
     func totalBytes(for assetIDs: [String]) async -> Int64 {
-        let map = await batchSizes(for: assetIDs)
+        let map = await batchSizes(for: assetIDs, priority: .background)
         return assetIDs.reduce(Int64(0)) { $0 + (map[$1] ?? 0) }
     }
 
@@ -126,7 +126,7 @@ actor AssetSizeCache {
         try? data.write(to: cacheURL, options: [.atomic])
     }
 
-    private static func computeInfoSync(for assetID: String) -> AssetFileInfo {
+    private nonisolated static func computeInfoSync(for assetID: String) -> AssetFileInfo {
         let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil)
         guard let asset = fetchResult.firstObject else {
             return .unknown
@@ -134,7 +134,7 @@ actor AssetSizeCache {
         return extractInfo(from: asset)
     }
 
-    private static func computeBatchSync(for assetIDs: [String]) -> [String: AssetFileInfo] {
+    private nonisolated static func computeBatchSync(for assetIDs: [String]) -> [String: AssetFileInfo] {
         let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: assetIDs, options: nil)
         var map: [String: AssetFileInfo] = [:]
         map.reserveCapacity(fetchResult.count)
@@ -144,7 +144,7 @@ actor AssetSizeCache {
         return map
     }
 
-    private static func extractInfo(from asset: PHAsset) -> AssetFileInfo {
+    private nonisolated static func extractInfo(from asset: PHAsset) -> AssetFileInfo {
         let resources = PHAssetResource.assetResources(for: asset)
         let primaryResource: PHAssetResource?
         if asset.mediaType == .video {
@@ -157,7 +157,6 @@ actor AssetSizeCache {
                 ?? resources.first
         }
 
-        // Sum primary media resources (e.g., photo + paired live video) for realistic storage impact
         var totalSize: Int64 = 0
         for resource in resources {
             if resource.type == .adjustmentData || resource.type == .adjustmentBasePhoto || resource.type == .adjustmentBaseVideo {
@@ -179,7 +178,7 @@ actor AssetSizeCache {
         )
     }
 
-    private static func formatLabel(from resource: PHAssetResource?, mediaType: PHAssetMediaType) -> String {
+    private nonisolated static func formatLabel(from resource: PHAssetResource?, mediaType: PHAssetMediaType) -> String {
         if let uti = resource?.uniformTypeIdentifier {
             if let ext = UTType(uti)?.preferredFilenameExtension?.uppercased() {
                 switch ext {

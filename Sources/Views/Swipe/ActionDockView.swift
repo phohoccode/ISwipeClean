@@ -10,15 +10,20 @@ struct ActionDockView: View {
 
     @Environment(AppLocalization.self) private var l10n
 
+    // Tinder-style balanced hierarchy: secondary buttons (Undo, Favorite) = 50pt, primary (Delete, Keep) = 62pt
+    private let secondarySize: CGFloat = 50
+    private let primarySize: CGFloat = 62
+
     var body: some View {
         GlassEffectContainer(spacing: 16) {
             HStack(spacing: 16) {
                 Button(action: onUndo) {
                     Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(canUndo ? .primary : .secondary)
-                        .frame(width: 48, height: 48)
+                        .frame(width: secondarySize, height: secondarySize)
                 }
+                .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .circle)
                 .opacity(canUndo ? 1.0 : 0.45)
                 .disabled(!canUndo)
@@ -28,8 +33,9 @@ struct ActionDockView: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(.red)
-                        .frame(width: 60, height: 60)
+                        .frame(width: primarySize, height: primarySize)
                 }
+                .buttonStyle(.plain)
                 .glassEffect(.regular.tint(.red.opacity(0.16)).interactive(), in: .circle)
                 .disabled(isDisabled)
                 .opacity(isDisabled ? 0.45 : 1.0)
@@ -39,8 +45,9 @@ struct ActionDockView: View {
                     Image(systemName: "heart.fill")
                         .font(.system(size: 21, weight: .semibold))
                         .foregroundStyle(.pink)
-                        .frame(width: 52, height: 52)
+                        .frame(width: secondarySize, height: secondarySize)
                 }
+                .buttonStyle(.plain)
                 .glassEffect(.regular.tint(.pink.opacity(0.16)).interactive(), in: .circle)
                 .disabled(isDisabled)
                 .opacity(isDisabled ? 0.45 : 1.0)
@@ -50,8 +57,9 @@ struct ActionDockView: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(.green)
-                        .frame(width: 60, height: 60)
+                        .frame(width: primarySize, height: primarySize)
                 }
+                .buttonStyle(.plain)
                 .glassEffect(.regular.tint(.green.opacity(0.16)).interactive(), in: .circle)
                 .disabled(isDisabled)
                 .opacity(isDisabled ? 0.45 : 1.0)

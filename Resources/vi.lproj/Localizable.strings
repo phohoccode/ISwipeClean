@@ -132,4 +132,4 @@
 "stats.settings.reset_reviewed.confirm.title" = "Đặt lại lịch sử Đã duyệt?";
 "stats.settings.reset_reviewed.confirm.message" = "Bạn có thể quẹt lại toàn bộ thư viện từ đầu. Thống kê dung lượng đã giải phóng và Giỏ chờ xóa hiện tại vẫn được giữ nguyên.";
 "stats.settings.reset_reviewed.confirm.action" = "Đặt lại";
-"stats.footer.privacy" = "ISwipeClean hoạt động 100% ngoại tuyến • Không quảng cáo • Không theo dõi";
+"stats.footer.github" = "GitHub • @phohoccode";

@@ -132,4 +132,4 @@
 "stats.settings.reset_reviewed.confirm.title" = "Reset Reviewed History?";
 "stats.settings.reset_reviewed.confirm.message" = "This lets you re-swipe your library from scratch. Freed storage stats and your current Trash Basket will be kept.";
 "stats.settings.reset_reviewed.confirm.action" = "Reset";
-"stats.footer.privacy" = "ISwipeClean is 100% Offline • No Ads • No Tracking";
+"stats.footer.github" = "GitHub • @phohoccode";

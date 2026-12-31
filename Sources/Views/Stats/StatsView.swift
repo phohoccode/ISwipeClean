@@ -157,10 +157,19 @@ struct StatsView: View {
                         Label(l10n.t("stats.settings.reset_reviewed"), systemImage: "arrow.counterclockwise")
                     }
                 } footer: {
-                    Text(l10n.t("stats.footer.privacy"))
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 10)
+                    if let githubURL = URL(string: "https://github.com/phohoccode/ISwipeClean") {
+                        Link(destination: githubURL) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "chevron.left.forwardslash.chevron.right")
+                                    .font(.caption2.weight(.semibold))
+                                Text(l10n.t("stats.footer.github"))
+                                    .font(.footnote.weight(.medium))
+                            }
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.top, 10)
+                        }
+                    }
                 }
             }
             .navigationTitle(l10n.t("stats.title"))

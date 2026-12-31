@@ -129,11 +129,11 @@ final class LibraryViewModel {
     }
 
     func reloadLibrary() async {
-        guard hasPhotoAccess else { return }
+        guard hasPhotoAccess, !isLoadingLibrary else { return }
         isLoadingLibrary = true
         defer { isLoadingLibrary = false }
 
-        let fetched = photoService.fetchAllMediaItems()
+        let fetched = await photoService.fetchAllMediaItemsAsync()
         allItems = fetched
 
         var map: [String: MediaItem] = [:]
@@ -152,7 +152,9 @@ final class LibraryViewModel {
         }
 
         rebuildMonthBuckets()
-        await refreshTrashTotalBytes()
+        Task { [weak self] in
+            await self?.refreshTrashTotalBytes()
+        }
 
         Task.detached(priority: .utility) {
             await AssetSizeCache.shared.prune(validIDs: validIDs)
@@ -334,7 +336,7 @@ final class LibraryViewModel {
             trashTotalBytes = 0
             return
         }
-        let sizes = await AssetSizeCache.shared.batchSizes(for: ids)
+        let sizes = await AssetSizeCache.shared.batchSizes(for: ids, priority: .userInitiated)
         var total: Int64 = 0
         for id in ids {
             let bytes = sizes[id] ?? 0

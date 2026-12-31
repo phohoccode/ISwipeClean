@@ -44,7 +44,16 @@ final class PhotoLibraryService {
         }
     }
 
-    func fetchAllMediaItems() -> [MediaItem] {
+    /// Fetches all image and video metadata off the main thread so large libraries (5,000+ items) never hitch the UI.
+    func fetchAllMediaItemsAsync() async -> [MediaItem] {
+        let items = await Task.detached(priority: .userInitiated) {
+            Self.fetchAllMediaItemsSync()
+        }.value
+        assetMap.removeAll(keepingCapacity: true)
+        return items
+    }
+
+    private nonisolated static func fetchAllMediaItemsSync() -> [MediaItem] {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         options.predicate = NSPredicate(
@@ -57,16 +66,10 @@ final class PhotoLibraryService {
         var items: [MediaItem] = []
         items.reserveCapacity(fetchResult.count)
 
-        var newMap: [String: PHAsset] = [:]
-        newMap.reserveCapacity(fetchResult.count)
-
         let calendar = Calendar.current
         fetchResult.enumerateObjects { asset, _, _ in
-            newMap[asset.localIdentifier] = asset
             items.append(MediaItem.from(asset: asset, calendar: calendar))
         }
-
-        assetMap = newMap
         return items
     }
 
@@ -82,27 +85,18 @@ final class PhotoLibraryService {
     }
 
     func assets(for ids: [String]) -> [PHAsset] {
-        ids.compactMap { asset(for: $0) }
-    }
-
-    func existingAssetIDs(from ids: [String]) -> Set<String> {
-        guard !ids.isEmpty else { return [] }
-        let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
-        var found: Set<String> = []
-        found.reserveCapacity(fetchResult.count)
-        fetchResult.enumerateObjects { asset, _, _ in
-            found.insert(asset.localIdentifier)
+        let missing = ids.filter { assetMap[$0] == nil }
+        if !missing.isEmpty {
+            let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: missing, options: nil)
+            fetchResult.enumerateObjects { asset, _, _ in
+                self.assetMap[asset.localIdentifier] = asset
+            }
         }
-        return found
+        return ids.compactMap { assetMap[$0] }
     }
 
     func setFavorite(_ isFavorite: Bool, for assetID: String) async throws {
-        try await PHPhotoLibrary.shared().performChanges {
-            let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil)
-            guard let asset = fetchResult.firstObject else { return }
-            let request = PHAssetChangeRequest(for: asset)
-            request.isFavorite = isFavorite
-        }
+        try await Self.performSetFavorite(isFavorite, for: assetID)
         if let updated = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil).firstObject {
             assetMap[assetID] = updated
         }
@@ -110,13 +104,30 @@ final class PhotoLibraryService {
 
     func deleteAssets(withIDs ids: [String]) async throws {
         guard !ids.isEmpty else { return }
+        try await Self.performDeleteAssets(withIDs: ids)
+        for id in ids {
+            assetMap.removeValue(forKey: id)
+        }
+    }
+
+    // MARK: - Nonisolated PhotoKit Change Blocks (Swift 6 Safe)
+    // PHPhotoLibrary invokes performChanges closures on its internal background transaction queue.
+    // Keeping these static methods nonisolated prevents Swift 6 from attaching @MainActor runtime assertions.
+
+    private nonisolated static func performSetFavorite(_ isFavorite: Bool, for assetID: String) async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil)
+            guard let asset = fetchResult.firstObject else { return }
+            let request = PHAssetChangeRequest(for: asset)
+            request.isFavorite = isFavorite
+        }
+    }
+
+    private nonisolated static func performDeleteAssets(withIDs ids: [String]) async throws {
         try await PHPhotoLibrary.shared().performChanges {
             let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
             guard fetchResult.count > 0 else { return }
             PHAssetChangeRequest.deleteAssets(fetchResult)
-        }
-        for id in ids {
-            assetMap.removeValue(forKey: id)
         }
     }
 }

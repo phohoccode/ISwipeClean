@@ -64,11 +64,18 @@ struct PermissionView: View {
                     .controlSize(.large)
                 }
 
-                Text(l10n.t("stats.footer.privacy"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 4)
+                if let githubURL = URL(string: "https://github.com/phohoccode/ISwipeClean") {
+                    Link(destination: githubURL) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                                .font(.caption2.weight(.semibold))
+                            Text(l10n.t("stats.footer.github"))
+                                .font(.caption.weight(.medium))
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
+                    }
+                }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 28)

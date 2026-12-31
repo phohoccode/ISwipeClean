@@ -51,9 +51,20 @@ struct MediaCardView: View {
                 .clipped()
             }
 
-            // Subtle bottom gradient for legible metadata
-            VStack {
+            // Subtle top & bottom gradients so Liquid Glass pills and metadata stay crisp on white photos
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [
+                        .black.opacity(0.32),
+                        .clear
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 76)
+
                 Spacer(minLength: 0)
+
                 LinearGradient(
                     colors: [
                         .clear,
@@ -159,6 +170,7 @@ struct MediaCardView: View {
                                 .foregroundStyle(.white)
                                 .frame(width: 30, height: 30)
                         }
+                        .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: .circle)
                         .accessibilityLabel(l10n.t(isMuted ? "swipe.action.unmute" : "swipe.action.mute"))
                     }
@@ -170,6 +182,7 @@ struct MediaCardView: View {
                                 .foregroundStyle(.white)
                                 .frame(width: 30, height: 30)
                         }
+                        .buttonStyle(.plain)
                         .glassEffect(.regular.interactive(), in: .circle)
                         .accessibilityLabel(l10n.t("swipe.action.zoom"))
                     }
