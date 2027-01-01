@@ -2,13 +2,6 @@ import Photos
 import SwiftUI
 import UIKit
 
-enum CompareResolution {
-    case keepFirstTrashSecond
-    case keepSecondTrashFirst
-    case keepBoth
-    case trashBoth
-}
-
 struct CompareSheetView: View {
     let first: MediaItem
     let second: MediaItem

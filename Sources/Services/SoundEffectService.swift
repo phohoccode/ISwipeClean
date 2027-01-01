@@ -10,10 +10,12 @@ final class SoundEffectService {
     private init() {}
 
     func playTrashCleanChill() {
+        #if os(iOS)
         // Respects hardware mute switch & mixes cleanly over Spotify / Apple Music
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.ambient, options: [.mixWithOthers])
         try? session.setActive(true)
+        #endif
 
         guard let url = Bundle.main.url(forResource: "trash_clean_chill", withExtension: "wav")
                 ?? Bundle.main.url(forResource: "trash_clean_chill", withExtension: "wav", subdirectory: "Sounds") else {

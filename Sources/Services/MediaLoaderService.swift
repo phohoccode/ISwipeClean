@@ -1,6 +1,12 @@
 import AVFoundation
 import Photos
+#if canImport(UIKit)
 import UIKit
+typealias PlatformImage = UIImage
+#else
+import AppKit
+typealias PlatformImage = NSImage
+#endif
 
 private struct UncheckedBox<T>: @unchecked Sendable {
     let value: T
@@ -16,8 +22,8 @@ private final class ImageManagerBox: @unchecked Sendable {
     }
 }
 
-struct ImageLoadOutcome: Sendable {
-    let image: UIImage?
+struct ImageLoadOutcome: @unchecked Sendable {
+    let image: PlatformImage?
     let isInCloud: Bool
     let isDegraded: Bool
 }

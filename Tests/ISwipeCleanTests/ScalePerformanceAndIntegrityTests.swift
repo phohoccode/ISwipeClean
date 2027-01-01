@@ -2,7 +2,6 @@ import Darwin
 import Foundation
 import Photos
 import XCTest
-@testable import ISwipeClean
 
 private final class AtomicThermalBox: @unchecked Sendable {
     private let lock = NSLock()
@@ -458,7 +457,9 @@ final class ScalePerformanceAndIntegrityTests: XCTestCase {
         let smart = SmartAnalysisService(database: db)
 
         let library = LibraryViewModel(localStore: store, sizeCache: sizeCache, smartService: smart)
+        library.disablePhotoKitWritesForTesting = true
         let deckVM = SwipeDeckViewModel()
+        deckVM.disablePreheatingForTesting = true
         let items = makeSyntheticLibrary(count: 2_000)
         await library.loadSnapshotForTesting(items: items)
         deckVM.setDeckForTesting(items)
@@ -515,6 +516,7 @@ final class ScalePerformanceAndIntegrityTests: XCTestCase {
             sizeCache: AssetSizeCache(database: db, legacyJSONURL: dir.appendingPathComponent("none2.json")),
             smartService: SmartAnalysisService(database: db)
         )
+        library.disablePhotoKitWritesForTesting = true
 
         let items = makeSyntheticLibrary(count: 5_000)
         await library.loadSnapshotForTesting(items: items)
@@ -692,6 +694,7 @@ final class ScalePerformanceAndIntegrityTests: XCTestCase {
             sizeCache: sizeCache,
             smartService: SmartAnalysisService(database: db)
         )
+        library.disablePhotoKitWritesForTesting = true
 
         let items = makeSyntheticLibrary(count: 2_500)
         await library.loadSnapshotForTesting(items: items)
@@ -842,8 +845,10 @@ final class ScalePerformanceAndIntegrityTests: XCTestCase {
                 sizeCache: AssetSizeCache(database: db, legacyJSONURL: dir.appendingPathComponent("y.json")),
                 smartService: SmartAnalysisService(database: db)
             )
+            library.disablePhotoKitWritesForTesting = true
             await library.loadSnapshotForTesting(items: items, albums: sampleAlbums)
             let deckVM = SwipeDeckViewModel()
+            deckVM.disablePreheatingForTesting = true
             deckVM.setDeckForTesting(items)
 
             let afterSwipeTotal = clock.measure {

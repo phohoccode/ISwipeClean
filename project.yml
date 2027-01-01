@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.phohoccode
   deploymentTarget:
     iOS: "26.0"
+    macOS: "15.0"
   createIntermediateGroups: true
   defaultConfig: Release
   developmentLanguage: vi
@@ -15,13 +16,9 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "2.1.0"
     CURRENT_PROJECT_VERSION: "8"
-    TARGETED_DEVICE_FAMILY: "1,2"
     GENERATE_INFOPLIST_FILE: NO
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
-    SUPPORTS_MACCATALYST: NO
-    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
 
 targets:
   ISwipeClean:
@@ -34,6 +31,10 @@ targets:
           - Info.plist
     settings:
       base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         PRODUCT_NAME: ISwipeClean
         PRODUCT_BUNDLE_IDENTIFIER: com.phohoccode.iswipeclean
         INFOPLIST_FILE: Resources/Info.plist
@@ -46,29 +47,34 @@ targets:
 
   ISwipeCleanTests:
     type: bundle.unit-test
-    platform: iOS
+    platform: macOS
     sources:
+      - path: Sources/Models
+      - path: Sources/Services
+      - path: Sources/ViewModels
+      - path: Sources/Views/Components/SizeFormatter.swift
       - path: Tests/ISwipeCleanTests
-    dependencies:
-      - target: ISwipeClean
     settings:
       base:
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.phohoccode.iswipeclean.tests
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ISwipeClean.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ISwipeClean"
-        BUNDLE_LOADER: "$(TEST_HOST)"
 
 schemes:
   ISwipeClean:
     build:
       targets:
         ISwipeClean: all
-        ISwipeCleanTests: [test]
     run:
       config: Debug
-    test:
-      config: Debug
-      targets:
-        - ISwipeCleanTests
     archive:
       config: Release
+
+  ISwipeCleanTests:
+    build:
+      targets:
+        ISwipeCleanTests: [test]
+    test:
+      config: Release
+      targets:
+        - ISwipeCleanTests

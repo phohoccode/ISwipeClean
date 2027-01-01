@@ -1,5 +1,12 @@
 import Foundation
 
+enum CompareResolution: Sendable {
+    case keepFirstTrashSecond
+    case keepSecondTrashFirst
+    case keepBoth
+    case trashBoth
+}
+
 enum SwipeAction: String, Codable, Sendable {
     case trash
     case keep

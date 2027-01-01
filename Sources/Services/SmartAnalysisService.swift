@@ -1,7 +1,11 @@
 import CoreGraphics
 import Foundation
 import Photos
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import Vision
 
 private final class SyncCGImageBox: @unchecked Sendable {
@@ -634,7 +638,11 @@ actor SmartAnalysisService {
                         contentMode: .aspectFill,
                         options: requestOptions
                     ) { image, _ in
+                        #if canImport(UIKit)
                         box.cgImage = image?.cgImage
+                        #else
+                        box.cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                        #endif
                     }
                     cgImage = box.cgImage
                 }
@@ -772,7 +780,11 @@ actor SmartAnalysisService {
             contentMode: .aspectFill,
             options: options
         ) { image, _ in
+            #if canImport(UIKit)
             box.cgImage = image?.cgImage
+            #else
+            box.cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            #endif
         }
         guard let cg = box.cgImage else { return nil }
         let score = computeQuality(

@@ -1,7 +1,7 @@
+import CoreGraphics
 import Foundation
 import Observation
 import Photos
-import UIKit
 
 @MainActor
 @Observable
@@ -22,6 +22,7 @@ final class SwipeDeckViewModel {
     var isSwipeTabActive = false
     var inspectedItem: MediaItem?
     var lastHapticTrigger = 0
+    var disablePreheatingForTesting = false
 
     private var preheatSize: CGSize = CGSize(width: 1179, height: 1800)
     private var preheatTask: Task<Void, Never>?
@@ -206,7 +207,7 @@ final class SwipeDeckViewModel {
     }
 
     func preheatUpcoming(library: LibraryViewModel) {
-        guard deckCursor < deck.count else { return }
+        guard !disablePreheatingForTesting, deckCursor < deck.count else { return }
         let end = min(deckCursor + 6, deck.count)
         let upcomingItems = Array(deck[deckCursor..<end])
         let ids = upcomingItems.map(\.id)

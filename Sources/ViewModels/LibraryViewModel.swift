@@ -75,6 +75,7 @@ final class LibraryViewModel {
 
     /// Incremented whenever the library contents mutate so SwipeDeckViewModel syncs cleanly.
     private(set) var libraryRevision: UInt64 = 0
+    var disablePhotoKitWritesForTesting = false
 
     // MARK: - Race Condition Protection (Background Snapshot vs PHChange vs User Mutations)
     private(set) var mutationEpoch: UInt64 = 0
@@ -652,7 +653,7 @@ final class LibraryViewModel {
             // sort INSTANTLY using cached real bytes + resolution*duration heuristic, and warm exact sizes in background!
             if missingCount > 0 && missingCount <= 150 {
                 cachedInfos = await sizeCache.batchInfo(for: ids, modTimestamps: modMap, priority: .userInitiated)
-            } else if missingCount > 150 {
+            } else if missingCount > 150 && !disablePhotoKitWritesForTesting {
                 let topToWarm = Array(filtered.sorted {
                     let l = cachedInfos[$0.id]?.byteSize ?? $0.estimatedVideoBytes
                     let r = cachedInfos[$1.id]?.byteSize ?? $1.estimatedVideoBytes
@@ -686,7 +687,7 @@ final class LibraryViewModel {
     }
 
     func loadInfoIfNeeded(for assetID: String) {
-        if assetInfoCache[assetID] != nil { return }
+        if disablePhotoKitWritesForTesting || assetInfoCache[assetID] != nil { return }
         let modTs = itemByID[assetID]?.modificationTimestamp
         let cacheRef = sizeCache
         Task { [weak self] in
@@ -1218,6 +1219,7 @@ final class LibraryViewModel {
     }
 
     func refreshTrashTotalBytes() async {
+        guard !disablePhotoKitWritesForTesting else { return }
         let ids = pendingTrashIDs
         guard !ids.isEmpty else {
             trashTotalBytes = 0
@@ -1318,9 +1320,11 @@ final class LibraryViewModel {
 
         if !item.isFavorite {
             pendingFavoriteOverrides[item.id] = (value: true, epoch: mutationEpoch)
-            let targetID = item.id
-            Task { [weak self] in
-                try? await self?.photoService.setFavorite(true, for: targetID)
+            if !disablePhotoKitWritesForTesting {
+                let targetID = item.id
+                Task { [weak self] in
+                    try? await self?.photoService.setFavorite(true, for: targetID)
+                }
             }
         }
     }
@@ -1371,8 +1375,10 @@ final class LibraryViewModel {
             updateLocalFavoriteFlag(decision.previousWasFavorite, for: id)
             if !decision.previousWasFavorite {
                 pendingFavoriteOverrides[id] = (value: false, epoch: mutationEpoch)
-                Task { [weak self] in
-                    try? await self?.photoService.setFavorite(false, for: id)
+                if !disablePhotoKitWritesForTesting {
+                    Task { [weak self] in
+                        try? await self?.photoService.setFavorite(false, for: id)
+                    }
                 }
             }
         }
