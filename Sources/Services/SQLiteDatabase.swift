@@ -35,6 +35,16 @@ struct PersistedSimilarGroupRecord: Sendable, Equatable {
     let group: SimilarGroup
 }
 
+private final class SQLiteHandleBox: @unchecked Sendable {
+    var handle: OpaquePointer?
+
+    deinit {
+        if let handle {
+            sqlite3_close_v2(handle)
+        }
+    }
+}
+
 /// Thread-safe SQLite + WAL persistence engine for ISwipeClean (progress, asset sizes, AI caches & checkpoints).
 /// Zero external dependencies — uses iOS system libsqlite3 directly.
 actor SQLiteDatabase {
@@ -42,7 +52,11 @@ actor SQLiteDatabase {
 
     static let currentSchemaVersion: Int = 1
 
-    private var db: OpaquePointer?
+    private let handleBox = SQLiteHandleBox()
+    private var db: OpaquePointer? {
+        get { handleBox.handle }
+        set { handleBox.handle = newValue }
+    }
     private let databaseURL: URL
     private let isInMemory: Bool
 
@@ -56,12 +70,6 @@ actor SQLiteDatabase {
             let folder = appSupport.appendingPathComponent("ISwipeClean", isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             self.databaseURL = folder.appendingPathComponent("iswipeclean.sqlite", isDirectory: false)
-        }
-    }
-
-    deinit {
-        if let db {
-            sqlite3_close_v2(db)
         }
     }
 

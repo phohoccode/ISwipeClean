@@ -358,12 +358,13 @@ actor SmartAnalysisService {
             let chunkNeedPrint = chunkIndices.map { needsFeaturePrint[$0] }
 
             // Snapshot valid cached quality scores ONLY for this 50-item chunk
-            var chunkCachedQuality: [String: MediaQualityScore] = [:]
+            var mutableChunkCachedQuality: [String: MediaQualityScore] = [:]
             for item in chunkItems {
                 if let rec = cachedQualityRecords[item.id], isQualityValid(rec, for: item) {
-                    chunkCachedQuality[item.id] = rec.score
+                    mutableChunkCachedQuality[item.id] = rec.score
                 }
             }
+            let chunkCachedQuality = mutableChunkCachedQuality
 
             let chunkOutcome = await withTaskCancellationHandler {
                 await Task.detached(priority: .utility) {
