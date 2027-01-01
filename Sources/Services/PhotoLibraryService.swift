@@ -1,15 +1,66 @@
 import Foundation
 import Photos
 
-private final class PhotoLibraryObserverProxy: NSObject, PHPhotoLibraryChangeObserver, @unchecked Sendable {
-    private let onChange: @Sendable () -> Void
+enum LibraryChangeEvent: Sendable {
+    case incremental(inserted: [MediaItem], removedIDs: [String], changed: [MediaItem])
+    case fullReload
+}
 
-    init(onChange: @escaping @Sendable () -> Void) {
-        self.onChange = onChange
+private final class FetchResultHolder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fetchResult: PHFetchResult<PHAsset>?
+
+    func set(_ result: PHFetchResult<PHAsset>?) {
+        lock.lock()
+        fetchResult = result
+        lock.unlock()
+    }
+
+    func get() -> PHFetchResult<PHAsset>? {
+        lock.lock()
+        defer { lock.unlock() }
+        return fetchResult
+    }
+}
+
+private final class PhotoLibraryObserverProxy: NSObject, PHPhotoLibraryChangeObserver, @unchecked Sendable {
+    private let fetchHolder: FetchResultHolder
+    private let onEvent: @Sendable (LibraryChangeEvent) -> Void
+
+    init(
+        fetchHolder: FetchResultHolder,
+        onEvent: @escaping @Sendable (LibraryChangeEvent) -> Void
+    ) {
+        self.fetchHolder = fetchHolder
+        self.onEvent = onEvent
     }
 
     func photoLibraryDidChange(_ changeInstance: PHChange) {
-        onChange()
+        guard let current = fetchHolder.get() else {
+            onEvent(.fullReload)
+            return
+        }
+        guard let details = changeInstance.changeDetails(for: current) else {
+            // Unrelated PhotoKit change (e.g., album metadata only or empty delta)
+            return
+        }
+
+        fetchHolder.set(details.fetchResultAfterChanges)
+
+        guard details.hasIncrementalChanges else {
+            onEvent(.fullReload)
+            return
+        }
+
+        let inserted = details.insertedObjects.map { MediaItem.from(asset: $0) }
+        let removedIDs = details.removedObjects.map(\.localIdentifier)
+        let changed = details.changedObjects.map { MediaItem.from(asset: $0) }
+
+        guard !inserted.isEmpty || !removedIDs.isEmpty || !changed.isEmpty else {
+            return
+        }
+
+        onEvent(.incremental(inserted: inserted, removedIDs: removedIDs, changed: changed))
     }
 }
 
@@ -23,7 +74,12 @@ struct RawAlbumCollection: Sendable {
 
 @MainActor
 final class PhotoLibraryService {
+    /// Bounded LRU cache of PHAssets to keep memory flat even when browsing/swiping 100k libraries.
     private var assetMap: [String: PHAsset] = [:]
+    private var assetOrder: [String] = []
+    private let maxCachedAssets: Int = 1_000
+
+    private let fetchHolder = FetchResultHolder()
     private var observerProxy: PhotoLibraryObserverProxy?
 
     var authorizationStatus: PHAuthorizationStatus {
@@ -34,11 +90,11 @@ final class PhotoLibraryService {
         await PHPhotoLibrary.requestAuthorization(for: .readWrite)
     }
 
-    func startObservingChanges(onChange: @escaping @MainActor () -> Void) {
+    func startObservingChanges(onEvent: @escaping @MainActor (LibraryChangeEvent) -> Void) {
         stopObservingChanges()
-        let proxy = PhotoLibraryObserverProxy {
+        let proxy = PhotoLibraryObserverProxy(fetchHolder: fetchHolder) { event in
             Task { @MainActor in
-                onChange()
+                onEvent(event)
             }
         }
         observerProxy = proxy
@@ -52,16 +108,18 @@ final class PhotoLibraryService {
         }
     }
 
-    /// Fetches all image and video metadata off the main thread so large libraries (5,000+ items) never hitch the UI.
+    /// Fetches all image and video metadata off the main thread using fast POSIX date extraction.
     func fetchAllMediaItemsAsync() async -> [MediaItem] {
+        let holder = fetchHolder
         let items = await Task.detached(priority: .userInitiated) {
-            Self.fetchAllMediaItemsSync()
+            Self.fetchAllMediaItemsSync(holder: holder)
         }.value
         assetMap.removeAll(keepingCapacity: true)
+        assetOrder.removeAll(keepingCapacity: true)
         return items
     }
 
-    private nonisolated static func fetchAllMediaItemsSync() -> [MediaItem] {
+    private nonisolated static func fetchAllMediaItemsSync(holder: FetchResultHolder) -> [MediaItem] {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         options.predicate = NSPredicate(
@@ -71,12 +129,13 @@ final class PhotoLibraryService {
         )
 
         let fetchResult = PHAsset.fetchAssets(with: options)
+        holder.set(fetchResult)
+
         var items: [MediaItem] = []
         items.reserveCapacity(fetchResult.count)
 
-        let calendar = Calendar.current
         fetchResult.enumerateObjects { asset, _, _ in
-            items.append(MediaItem.from(asset: asset, calendar: calendar))
+            items.append(MediaItem.from(asset: asset))
         }
         return items
     }
@@ -154,13 +213,32 @@ final class PhotoLibraryService {
         return result
     }
 
+    // MARK: - Bounded PHAsset Cache & Off-Main Batch Prefetch
+
+    private func insertCachedAsset(_ asset: PHAsset) {
+        let id = asset.localIdentifier
+        if assetMap[id] == nil {
+            assetOrder.append(id)
+        }
+        assetMap[id] = asset
+
+        if assetMap.count > maxCachedAssets {
+            let targetCount = maxCachedAssets * 4 / 5
+            let removeCount = min(assetMap.count - targetCount, assetOrder.count)
+            for i in 0..<removeCount {
+                assetMap.removeValue(forKey: assetOrder[i])
+            }
+            assetOrder.removeFirst(removeCount)
+        }
+    }
+
     func asset(for id: String) -> PHAsset? {
         if let cached = assetMap[id] {
             return cached
         }
         let fetched = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
         if let fetched {
-            assetMap[id] = fetched
+            insertCachedAsset(fetched)
         }
         return fetched
     }
@@ -170,17 +248,39 @@ final class PhotoLibraryService {
         if !missing.isEmpty {
             let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: missing, options: nil)
             fetchResult.enumerateObjects { asset, _, _ in
-                self.assetMap[asset.localIdentifier] = asset
+                self.insertCachedAsset(asset)
             }
         }
         return ids.compactMap { assetMap[$0] }
     }
 
+    /// Batch-fetches missing PHAssets off the main thread so grids & swipe decks avoid 1-by-1 MainActor XPC stalls.
+    func prefetchAssetsAsync(for ids: [String]) async {
+        let missing = ids.filter { assetMap[$0] == nil }
+        guard !missing.isEmpty else { return }
+
+        struct AssetBox: @unchecked Sendable {
+            let assets: [PHAsset]
+        }
+
+        let box = await Task.detached(priority: .userInitiated) {
+            let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: missing, options: nil)
+            var found: [PHAsset] = []
+            found.reserveCapacity(fetchResult.count)
+            fetchResult.enumerateObjects { asset, _, _ in
+                found.append(asset)
+            }
+            return AssetBox(assets: found)
+        }.value
+
+        for asset in box.assets {
+            insertCachedAsset(asset)
+        }
+    }
+
     func setFavorite(_ isFavorite: Bool, for assetID: String) async throws {
         try await Self.performSetFavorite(isFavorite, for: assetID)
-        if let updated = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil).firstObject {
-            assetMap[assetID] = updated
-        }
+        await prefetchAssetsAsync(for: [assetID])
     }
 
     func deleteAssets(withIDs ids: [String]) async throws {
@@ -192,8 +292,6 @@ final class PhotoLibraryService {
     }
 
     // MARK: - Nonisolated PhotoKit Change Blocks (Swift 6 Safe)
-    // PHPhotoLibrary invokes performChanges closures on its internal background transaction queue.
-    // Keeping these static methods nonisolated prevents Swift 6 from attaching @MainActor runtime assertions.
 
     private nonisolated static func performSetFavorite(_ isFavorite: Bool, for assetID: String) async throws {
         try await PHPhotoLibrary.shared().performChanges {

@@ -35,15 +35,33 @@ struct SwipeDecision: Identifiable, Sendable {
 }
 
 struct MonthBucket: Identifiable, Hashable, Sendable {
+    let id: String
+    let yearMonthInt: Int
     let year: Int
     let month: Int
-    let totalCount: Int
-    let reviewedCount: Int
-    let itemIDs: [String]
+    var totalCount: Int
+    var reviewedCount: Int
+    var itemIDs: [String]
     var cachedBytes: Int64?
 
-    var id: String {
-        String(format: "%04d-%02d", year, month)
+    init(
+        year: Int,
+        month: Int,
+        totalCount: Int,
+        reviewedCount: Int,
+        itemIDs: [String],
+        cachedBytes: Int64?
+    ) {
+        self.year = year
+        self.month = month
+        self.yearMonthInt = (year > 0 && month > 0) ? (year * 100 + month) : 0
+        self.id = (year > 0 && month > 0)
+            ? String(format: "%04d-%02d", year, month)
+            : "0000-00"
+        self.totalCount = totalCount
+        self.reviewedCount = reviewedCount
+        self.itemIDs = itemIDs
+        self.cachedBytes = cachedBytes
     }
 
     var progress: Double {

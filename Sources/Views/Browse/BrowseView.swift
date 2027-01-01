@@ -178,14 +178,22 @@ struct BrowseView: View {
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    // MARK: - Smart Offline AI Cleanup (v2: Vision Similar Photos + Blurry/Dark)
+    // MARK: - Smart Offline AI Cleanup (v2.1: Scoped, Checkpointed, Pause/Resume & Thermal Guard)
 
     private var isScanningSimilar: Bool {
         library.smartScanProgress.isScanning && library.smartScanProgress.kind == .similar
     }
 
+    private var isPausedSimilar: Bool {
+        library.smartScanProgress.isPaused && library.smartScanProgress.kind == .similar
+    }
+
     private var isScanningBlurry: Bool {
         library.smartScanProgress.isScanning && library.smartScanProgress.kind == .blurry
+    }
+
+    private var isPausedBlurry: Bool {
+        library.smartScanProgress.isPaused && library.smartScanProgress.kind == .blurry
     }
 
     private var smartCleanupSection: some View {
@@ -193,6 +201,20 @@ struct BrowseView: View {
             Text(l10n.t("browse.section.smart"))
                 .font(.title3.weight(.bold))
                 .padding(.horizontal, 4)
+
+            Picker(
+                "",
+                selection: Binding(
+                    get: { library.smartScanScope },
+                    set: { library.smartScanScope = $0 }
+                )
+            ) {
+                ForEach(SmartScanScope.allCases) { scope in
+                    Text(l10n.t(scope.localizationKey)).tag(scope)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(library.smartScanProgress.isScanning)
 
             VStack(spacing: 0) {
                 // 1) Similar Photos (Apple Vision)
@@ -214,7 +236,7 @@ struct BrowseView: View {
                             Text(similarSubtitle)
                                 .font(.caption)
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(isPausedSimilar && library.smartScanProgress.pauseReason == .thermalCritical ? .orange : .secondary)
                                 .lineLimit(1)
                         }
 
@@ -225,6 +247,12 @@ struct BrowseView: View {
                                 .font(.caption.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(Color.accentColor)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        } else if isPausedSimilar {
+                            Text(l10n.t("smart.action.resume"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.orange)
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
                         } else if library.hasCompletedSimilarScan {
@@ -255,11 +283,14 @@ struct BrowseView: View {
                 Divider()
                     .padding(.leading, 58)
 
-                // 2) Blurry & Too Dark Photos (Fast Dedicated Scan)
+                // 2) Blurry & Too Dark Photos (Fast Dedicated Scan with Pause/Resume)
                 HStack(spacing: 0) {
                     Button {
-                        if library.hasCompletedBlurryScan {
+                        if library.hasCompletedBlurryScan && !isPausedBlurry {
                             onSelectFilter(.blurryOrDark)
+                        } else if isPausedBlurry {
+                            pendingOpenBlurryAfterScan = true
+                            library.resumeSmartScan()
                         } else if !isScanningBlurry {
                             pendingOpenBlurryAfterScan = true
                             library.runBlurryScan()
@@ -281,7 +312,7 @@ struct BrowseView: View {
                                 Text(blurrySubtitle)
                                     .font(.caption)
                                     .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(isPausedBlurry && library.smartScanProgress.pauseReason == .thermalCritical ? .orange : .secondary)
                                     .lineLimit(1)
                             }
 
@@ -291,6 +322,12 @@ struct BrowseView: View {
                                 Text("\(Int((library.smartScanProgress.fraction * 100).rounded()))%")
                                     .font(.caption.weight(.semibold))
                                     .monospacedDigit()
+                                    .foregroundStyle(.orange)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            } else if isPausedBlurry {
+                                Text(l10n.t("smart.action.resume"))
+                                    .font(.caption.weight(.semibold))
                                     .foregroundStyle(.orange)
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
@@ -316,25 +353,52 @@ struct BrowseView: View {
                             }
                         }
                         .padding(.leading, 14)
-                        .padding(.trailing, isScanningBlurry ? 8 : 14)
+                        .padding(.trailing, (isScanningBlurry || isPausedBlurry) ? 6 : 14)
                         .padding(.vertical, 12)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
                     if isScanningBlurry {
+                        HStack(spacing: 6) {
+                            Button {
+                                library.pauseSmartScan()
+                            } label: {
+                                Image(systemName: "pause.fill")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.orange)
+                                    .frame(width: 28, height: 28)
+                                    .background(Color.orange.opacity(0.14), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(l10n.t("smart.action.pause"))
+
+                            Button {
+                                pendingOpenBlurryAfterScan = false
+                                library.cancelSmartScan()
+                            } label: {
+                                Text(l10n.t("common.cancel"))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.red)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(Color.red.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.trailing, 12)
+                    } else if isPausedBlurry {
                         Button {
                             pendingOpenBlurryAfterScan = false
                             library.cancelSmartScan()
                         } label: {
-                            Text(l10n.t("common.cancel"))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.red)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Color.red.opacity(0.12), in: Capsule())
+                            Image(systemName: "xmark")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 26, height: 26)
+                                .background(Color(.tertiarySystemFill), in: Circle())
                         }
                         .buttonStyle(.plain)
                         .padding(.trailing, 12)
@@ -352,6 +416,12 @@ struct BrowseView: View {
                 library.smartScanProgress.scanned,
                 library.smartScanProgress.total
             )
+        }
+        if isPausedSimilar {
+            let key = library.smartScanProgress.pauseReason == .thermalCritical
+                ? "smart.paused.thermal"
+                : "smart.paused.user"
+            return l10n.t(key, library.smartScanProgress.scanned, library.smartScanProgress.total)
         }
         if library.hasCompletedSimilarScan {
             if library.similarGroups.isEmpty {
@@ -373,6 +443,12 @@ struct BrowseView: View {
                 library.smartScanProgress.scanned,
                 library.smartScanProgress.total
             )
+        }
+        if isPausedBlurry {
+            let key = library.smartScanProgress.pauseReason == .thermalCritical
+                ? "smart.paused.thermal"
+                : "smart.paused.user"
+            return l10n.t(key, library.smartScanProgress.scanned, library.smartScanProgress.total)
         }
         return l10n.t("filter.blurry.subtitle")
     }

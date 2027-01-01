@@ -55,7 +55,7 @@ struct RootTabView: View {
                         Tab(l10n.t("tab.trash"), systemImage: "trash", value: AppTab.trash) {
                             TrashBasketView(
                                 onGoSwipe: {
-                                    if deckVM.deck.isEmpty {
+                                    if deckVM.remainingCount == 0 {
                                         openFilterInSwipe(.allUnreviewed)
                                     } else {
                                         selectedTab = .swipe
@@ -89,7 +89,10 @@ struct RootTabView: View {
             await library.bootstrap()
             if library.hasPhotoAccess && !hasLoadedInitialDeck {
                 hasLoadedInitialDeck = true
-                await deckVM.loadDeck(filter: .allUnreviewed, library: library)
+                // Load initial swipe deck asynchronously so launch splash opens Browse immediately
+                Task {
+                    await deckVM.loadDeck(filter: .allUnreviewed, library: library)
+                }
             }
             // Allow the Liquid Glass card-swipe animation to complete smoothly
             let elapsed = ContinuousClock.now - start
@@ -108,7 +111,7 @@ struct RootTabView: View {
                 }
             }
         }
-        .onChange(of: library.allItems.count) { _, _ in
+        .onChange(of: library.libraryRevision) { _, _ in
             if hasLoadedInitialDeck {
                 deckVM.syncAfterLibraryChange(library: library)
             }
@@ -125,6 +128,10 @@ struct RootTabView: View {
             if phase == .active {
                 Task {
                     await library.refreshAuthorizationStatus()
+                }
+            } else if phase == .inactive || phase == .background {
+                Task {
+                    await library.flushForBackground()
                 }
             }
         }

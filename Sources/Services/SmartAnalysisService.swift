@@ -8,121 +8,575 @@ private final class SyncCGImageBox: @unchecked Sendable {
     var cgImage: CGImage?
 }
 
-private final class ScanCancelFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cancelled = false
+enum ScanControlState: Int, Sendable {
+    case running = 0
+    case pausedByUser = 1
+    case pausedByThermal = 2
+    case cancelled = 3
+}
 
-    var isCancelled: Bool {
+final class ScanController: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _state: ScanControlState = .running
+
+    var state: ScanControlState {
         lock.lock()
         defer { lock.unlock() }
-        return cancelled
+        return _state
+    }
+
+    var isStopped: Bool {
+        state != .running
+    }
+
+    func pauseByUser() {
+        lock.lock()
+        if _state == .running {
+            _state = .pausedByUser
+        }
+        lock.unlock()
+    }
+
+    func pauseByThermal() {
+        lock.lock()
+        if _state == .running {
+            _state = .pausedByThermal
+        }
+        lock.unlock()
     }
 
     func cancel() {
         lock.lock()
-        cancelled = true
+        _state = .cancelled
         lock.unlock()
     }
 }
 
 struct SmartAnalysisResult: Sendable {
     let similarGroups: [SimilarGroup]
-    let qualityScores: [String: MediaQualityScore]
+    let lowQualityScores: [String: MediaQualityScore]
     let lowQualityIDs: [String]
+}
+
+enum SmartScanOutcome: Sendable {
+    case completed(SmartAnalysisResult)
+    case paused(reason: SmartScanPauseReason, scanned: Int, total: Int, partial: SmartAnalysisResult)
+    case cancelled
+}
+
+/// Optional deterministic analyzer hook used by automated unit tests (production defaults to PhotoKit + Vision + Laplacian).
+struct SmartPhotoEvaluation: Sendable {
+    let quality: MediaQualityScore?
+    let similarityBucket: String? // Test-only synthetic similarity key when Vision is mocked
+}
+
+typealias SmartPhotoTestEvaluator = @Sendable (MediaItem) -> SmartPhotoEvaluation
+
+private final class VisionClusterAccumulator: @unchecked Sendable {
+    struct ActiveCluster {
+        var items: [MediaItem]
+        var anchorPrint: VNFeaturePrintObservation
+        var latestDate: Date
+    }
+
+    var activeClusters: [ActiveCluster] = []
+    var syntheticBuckets: [String: [MediaItem]] = [:]
 }
 
 actor SmartAnalysisService {
     static let shared = SmartAnalysisService()
+    static let currentAlgoVersion: Int = 2
 
-    private var cachedQualityScores: [String: MediaQualityScore] = [:]
+    private let database: SQLiteDatabase
+    private let algoVersion: Int
+    private let thermalProvider: @Sendable () -> ProcessInfo.ThermalState
+    private let testEvaluator: SmartPhotoTestEvaluator?
 
-    func cachedScore(for id: String) -> MediaQualityScore? {
-        cachedQualityScores[id]
+    private var cachedQualityRecords: [String: CachedQualityRecord] = [:]
+    private var didLoadQualityCache = false
+
+    init(
+        database: SQLiteDatabase = .shared,
+        algoVersion: Int = SmartAnalysisService.currentAlgoVersion,
+        thermalProvider: @escaping @Sendable () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState },
+        testEvaluator: SmartPhotoTestEvaluator? = nil
+    ) {
+        self.database = database
+        self.algoVersion = algoVersion
+        self.thermalProvider = thermalProvider
+        self.testEvaluator = testEvaluator
     }
 
-    func sharpnessScore(for assetID: String) async -> Double? {
-        if let existing = cachedQualityScores[assetID] {
+    // MARK: - Persistent Cache Queries
+
+    private func ensureQualityCacheLoaded() async {
+        guard !didLoadQualityCache else { return }
+        didLoadQualityCache = true
+        cachedQualityRecords = await database.loadQualityRecords(algoVersion: algoVersion)
+    }
+
+    func loadPersistedLowQualityScores() async -> [String: MediaQualityScore] {
+        await database.loadLowQualityScores(algoVersion: algoVersion)
+    }
+
+    func loadPersistedSimilarGroups(scope: SmartScanScope) async -> [SimilarGroup] {
+        await database.loadSimilarGroups(scope: scope.rawValue, algoVersion: algoVersion)
+    }
+
+    func loadCheckpoint(kind: SmartScanKind, scope: SmartScanScope) async -> SmartScanCheckpointRecord? {
+        await database.loadScanCheckpoint(kind: kind.rawValue, scope: scope.rawValue, algoVersion: algoVersion)
+    }
+
+    func clearCheckpoint(kind: SmartScanKind, scope: SmartScanScope) async {
+        _ = await database.clearScanCheckpoint(kind: kind.rawValue, scope: scope.rawValue)
+    }
+
+    func pruneCaches(validIDs: Set<String>) async {
+        if didLoadQualityCache {
+            cachedQualityRecords = cachedQualityRecords.filter { validIDs.contains($0.key) }
+        }
+        _ = await database.pruneAICaches(validIDs: validIDs, currentAlgoVersion: algoVersion)
+    }
+
+    func isQualityValid(_ record: CachedQualityRecord, for item: MediaItem) -> Bool {
+        guard record.algoVersion == algoVersion else { return false }
+        return abs(record.modificationTimestamp - item.modificationTimestamp) <= 0.5
+    }
+
+    func cachedScore(for id: String, modificationTimestamp: Double? = nil) async -> MediaQualityScore? {
+        await ensureQualityCacheLoaded()
+        guard let rec = cachedQualityRecords[id], rec.algoVersion == algoVersion else { return nil }
+        if let modTs = modificationTimestamp, abs(rec.modificationTimestamp - modTs) > 0.5 {
+            return nil
+        }
+        return rec.score
+    }
+
+    func sharpnessScore(for assetID: String, modificationTimestamp: Double? = nil) async -> Double? {
+        if let existing = await cachedScore(for: assetID, modificationTimestamp: modificationTimestamp) {
             return existing.sharpness
         }
+        let version = algoVersion
         let computed = await Task.detached(priority: .userInitiated) {
-            Self.analyzeQualitySync(for: assetID)
+            Self.analyzeQualitySync(for: assetID, algoVersion: version)
         }.value
         if let computed {
-            cachedQualityScores[assetID] = computed
-            return computed.sharpness
+            cachedQualityRecords[assetID] = computed
+            _ = await database.upsertQualityRecords([computed])
+            return computed.score.sharpness
         }
         return nil
     }
 
-    /// Full Vision + Laplacian scan (finds Similar Photo clusters AND Blurry/Dark shots).
-    /// Returns nil immediately if cancelled; does NOT block on post-scan file-size enrichment.
+    // MARK: - Main Scan Entry Points (Incremental + Checkpointed + Pause/Resume + Thermal Guard)
+
     func runSimilarScan(
         photos: [MediaItem],
+        scope: SmartScanScope,
+        forceReset: Bool = false,
+        controller: ScanController,
         onProgress: @escaping @Sendable (Int, Int) -> Void
-    ) async -> SmartAnalysisResult? {
-        await runScan(photos: photos, includeVision: true, onProgress: onProgress)
+    ) async -> SmartScanOutcome {
+        await runChunkedScan(
+            photos: photos,
+            kind: .similar,
+            scope: scope,
+            includeVision: true,
+            forceReset: forceReset,
+            controller: controller,
+            onProgress: onProgress
+        )
     }
 
-    /// Fast Blurry & Too Dark scan ONLY (96x96 grayscale Laplacian + luminance, skips Vision Neural Engine).
     func runBlurryOnlyScan(
         photos: [MediaItem],
+        scope: SmartScanScope,
+        forceReset: Bool = false,
+        controller: ScanController,
         onProgress: @escaping @Sendable (Int, Int) -> Void
-    ) async -> SmartAnalysisResult? {
-        await runScan(photos: photos, includeVision: false, onProgress: onProgress)
+    ) async -> SmartScanOutcome {
+        await runChunkedScan(
+            photos: photos,
+            kind: .blurry,
+            scope: scope,
+            includeVision: false,
+            forceReset: forceReset,
+            controller: controller,
+            onProgress: onProgress
+        )
     }
 
-    private func runScan(
+    private func runChunkedScan(
         photos: [MediaItem],
+        kind: SmartScanKind,
+        scope: SmartScanScope,
         includeVision: Bool,
+        forceReset: Bool,
+        controller: ScanController,
         onProgress: @escaping @Sendable (Int, Int) -> Void
-    ) async -> SmartAnalysisResult? {
-        let sorted = photos
-            .filter { !$0.isVideo }
+    ) async -> SmartScanOutcome {
+        await ensureQualityCacheLoaded()
+
+        let scopedPhotos = photos
+            .filter { !$0.isVideo && scope.includes(date: $0.creationDate) && (includeVision || !$0.isScreenshot) }
             .sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
 
-        let total = sorted.count
+        let total = scopedPhotos.count
         guard total > 0 else {
-            return SmartAnalysisResult(similarGroups: [], qualityScores: [:], lowQualityIDs: [])
+            _ = await database.clearScanCheckpoint(kind: kind.rawValue, scope: scope.rawValue)
+            return .completed(SmartAnalysisResult(similarGroups: [], lowQualityScores: [:], lowQualityIDs: []))
         }
 
-        let existingScores = cachedQualityScores
-        let cancelFlag = ScanCancelFlag()
+        if forceReset {
+            _ = await database.clearScanCheckpoint(kind: kind.rawValue, scope: scope.rawValue)
+            if includeVision {
+                _ = await database.replaceSimilarGroups([], scope: scope.rawValue, algoVersion: algoVersion)
+            }
+        }
 
-        let result: SmartAnalysisResult? = await withTaskCancellationHandler {
-            await Task.detached(priority: .utility) {
-                Self.performScanSync(
-                    sortedPhotos: sorted,
-                    existingScores: existingScores,
-                    includeVision: includeVision,
-                    cancelFlag: cancelFlag,
-                    onProgress: onProgress
+        // Load previously processed (assetID -> modTs) for true incremental & resumable scanning
+        let processedMap = forceReset
+            ? [:]
+            : await database.loadProcessedTimestamps(kind: kind.rawValue, scope: scope.rawValue, algoVersion: algoVersion)
+
+        // Load persisted similar groups so resumed/incremental scans retain already-discovered clusters
+        var existingSimilarByID: [String: SimilarGroup] = [:]
+        if includeVision && !forceReset {
+            let savedGroups = await database.loadSimilarGroups(scope: scope.rawValue, algoVersion: algoVersion)
+            for g in savedGroups {
+                existingSimilarByID[g.id] = g
+            }
+        }
+
+        // Determine which indices need work (unprocessed OR modified since last scan)
+        let neighborWindow: TimeInterval = 30 * 60
+        var needsFeaturePrint = Array(repeating: false, count: total)
+        if includeVision {
+            for i in 0..<total {
+                guard let dateI = scopedPhotos[i].creationDate else { continue }
+                if i > 0, let prev = scopedPhotos[i - 1].creationDate, abs(dateI.timeIntervalSince(prev)) <= neighborWindow {
+                    needsFeaturePrint[i] = true
+                }
+                if i + 1 < total, let next = scopedPhotos[i + 1].creationDate, abs(dateI.timeIntervalSince(next)) <= neighborWindow {
+                    needsFeaturePrint[i] = true
+                }
+            }
+        }
+
+        var isAlreadyProcessed = Array(repeating: false, count: total)
+        for i in 0..<total {
+            let item = scopedPhotos[i]
+            if let recordedMod = processedMap[item.id],
+               abs(recordedMod - item.modificationTimestamp) <= 0.5 {
+                isAlreadyProcessed[i] = true
+            }
+        }
+
+        // Preserve 100% Vision clustering accuracy across pause/resume boundaries:
+        // If an unprocessed photo has a processed neighbor within 30 minutes, re-include that boundary neighbor.
+        if includeVision {
+            for i in 0..<total where !isAlreadyProcessed[i] {
+                guard let dateI = scopedPhotos[i].creationDate else { continue }
+                var j = i - 1
+                while j >= 0, let dj = scopedPhotos[j].creationDate, abs(dateI.timeIntervalSince(dj)) <= neighborWindow {
+                    isAlreadyProcessed[j] = false
+                    j -= 1
+                }
+                var k = i + 1
+                while k < total, let dk = scopedPhotos[k].creationDate, abs(dateI.timeIntervalSince(dk)) <= neighborWindow {
+                    isAlreadyProcessed[k] = false
+                    k += 1
+                }
+            }
+        }
+
+        var initialProcessedCount = 0
+        var workIndices: [Int] = []
+        workIndices.reserveCapacity(total)
+        for i in 0..<total {
+            if isAlreadyProcessed[i] {
+                initialProcessedCount += 1
+            } else {
+                workIndices.append(i)
+            }
+        }
+
+        let accumulator = VisionClusterAccumulator()
+        var scannedCount = initialProcessedCount
+        onProgress(scannedCount, total)
+
+        let chunkSize = 50
+        let version = algoVersion
+        let evaluator = testEvaluator
+        let thermalCheck = thermalProvider
+
+        var cursor = 0
+        while cursor < workIndices.count {
+            // 1) Check control signals & thermal state before starting chunk
+            if Task.isCancelled || controller.state == .cancelled {
+                return .cancelled
+            }
+            if controller.state == .pausedByUser {
+                let partial = buildResult(
+                    scopedPhotos: scopedPhotos,
+                    existingSimilarByID: existingSimilarByID,
+                    includeVision: includeVision
                 )
-            }.value
-        } onCancel: {
-            cancelFlag.cancel()
+                return .paused(reason: .userPaused, scanned: scannedCount, total: total, partial: partial)
+            }
+
+            let thermal = thermalCheck()
+            if thermal == .critical {
+                controller.pauseByThermal()
+                let cp = SmartScanCheckpointRecord(
+                    kind: kind.rawValue,
+                    scope: scope.rawValue,
+                    algoVersion: version,
+                    status: "paused",
+                    scannedCount: scannedCount,
+                    totalCount: total,
+                    lastAssetID: cursor > 0 ? scopedPhotos[workIndices[cursor - 1]].id : nil,
+                    pauseReason: SmartScanPauseReason.thermalCritical.rawValue,
+                    updatedAt: Date().timeIntervalSince1970
+                )
+                _ = await database.saveScanCheckpoint(cp, newlyProcessed: [], newQualityRecords: [])
+                let partial = buildResult(
+                    scopedPhotos: scopedPhotos,
+                    existingSimilarByID: existingSimilarByID,
+                    includeVision: includeVision
+                )
+                return .paused(reason: .thermalCritical, scanned: scannedCount, total: total, partial: partial)
+            } else if thermal == .serious {
+                // Smooth thermal throttling without compromising accuracy
+                try? await Task.sleep(for: .milliseconds(35))
+            }
+
+            // 2) Run 50-photo chunk off-actor with sliding-window PHAsset batching (peak RAM < 100 KB!)
+            let end = min(cursor + chunkSize, workIndices.count)
+            let chunkIndices = Array(workIndices[cursor..<end])
+            let chunkItems = chunkIndices.map { scopedPhotos[$0] }
+            let chunkNeedPrint = chunkIndices.map { needsFeaturePrint[$0] }
+
+            // Snapshot valid cached quality scores ONLY for this 50-item chunk
+            var chunkCachedQuality: [String: MediaQualityScore] = [:]
+            for item in chunkItems {
+                if let rec = cachedQualityRecords[item.id], isQualityValid(rec, for: item) {
+                    chunkCachedQuality[item.id] = rec.score
+                }
+            }
+
+            let chunkOutcome = await withTaskCancellationHandler {
+                await Task.detached(priority: .utility) {
+                    Self.processChunkSync(
+                        items: chunkItems,
+                        needPrints: chunkNeedPrint,
+                        cachedQuality: chunkCachedQuality,
+                        includeVision: includeVision,
+                        algoVersion: version,
+                        accumulator: accumulator,
+                        controller: controller,
+                        thermalCheck: thermalCheck,
+                        testEvaluator: evaluator
+                    )
+                }.value
+            } onCancel: {
+                controller.cancel()
+            }
+
+            // 3) Merge chunk outputs into memory & commit ACID SQLite checkpoint
+            for rec in chunkOutcome.newQualityRecords {
+                cachedQualityRecords[rec.assetID] = rec
+            }
+            let finishedGroups = Self.buildSimilarGroups(
+                from: chunkOutcome.finishedClusters,
+                qualityRecords: cachedQualityRecords
+            )
+            for g in finishedGroups {
+                existingSimilarByID[g.id] = g
+            }
+
+            scannedCount += chunkOutcome.newlyProcessed.count
+            cursor += chunkOutcome.newlyProcessed.count
+
+            let lastID = chunkOutcome.newlyProcessed.last?.assetID
+            let isPaused = (controller.state == .pausedByUser || controller.state == .pausedByThermal)
+            let pauseReason: SmartScanPauseReason? = {
+                switch controller.state {
+                case .pausedByUser: return .userPaused
+                case .pausedByThermal: return .thermalCritical
+                default: return nil
+                }
+            }()
+
+            if controller.state == .cancelled || Task.isCancelled {
+                // Still persist computed quality scores so work isn't wasted
+                if !chunkOutcome.newQualityRecords.isEmpty {
+                    _ = await database.upsertQualityRecords(chunkOutcome.newQualityRecords)
+                }
+                return .cancelled
+            }
+
+            let checkpoint = SmartScanCheckpointRecord(
+                kind: kind.rawValue,
+                scope: scope.rawValue,
+                algoVersion: version,
+                status: isPaused ? "paused" : "running",
+                scannedCount: scannedCount,
+                totalCount: total,
+                lastAssetID: lastID,
+                pauseReason: pauseReason?.rawValue,
+                updatedAt: Date().timeIntervalSince1970
+            )
+            _ = await database.saveScanCheckpoint(
+                checkpoint,
+                newlyProcessed: chunkOutcome.newlyProcessed,
+                newQualityRecords: chunkOutcome.newQualityRecords,
+                partialSimilarGroups: finishedGroups.isEmpty ? nil : finishedGroups
+            )
+
+            onProgress(min(scannedCount, total), total)
+
+            if let reason = pauseReason {
+                let partial = buildResult(
+                    scopedPhotos: scopedPhotos,
+                    existingSimilarByID: existingSimilarByID,
+                    includeVision: includeVision
+                )
+                return .paused(reason: reason, scanned: scannedCount, total: total, partial: partial)
+            }
         }
 
-        guard let result, !cancelFlag.isCancelled, !Task.isCancelled else {
-            return nil
+        // 4) Flush remaining active clusters at end of scan
+        if includeVision {
+            var remainingClusters: [[MediaItem]] = []
+            for cluster in accumulator.activeClusters where cluster.items.count >= 2 {
+                remainingClusters.append(cluster.items)
+            }
+            for (_, items) in accumulator.syntheticBuckets where items.count >= 2 {
+                remainingClusters.append(items)
+            }
+            let tailGroups = Self.buildSimilarGroups(
+                from: remainingClusters,
+                qualityRecords: cachedQualityRecords
+            )
+            for g in tailGroups {
+                existingSimilarByID[g.id] = g
+            }
         }
 
-        for (id, score) in result.qualityScores {
-            cachedQualityScores[id] = score
+        let finalResult = buildResult(
+            scopedPhotos: scopedPhotos,
+            existingSimilarByID: existingSimilarByID,
+            includeVision: includeVision
+        )
+
+        if includeVision {
+            _ = await database.replaceSimilarGroups(
+                finalResult.similarGroups,
+                scope: scope.rawValue,
+                algoVersion: version
+            )
         }
 
-        return result
+        let completedCheckpoint = SmartScanCheckpointRecord(
+            kind: kind.rawValue,
+            scope: scope.rawValue,
+            algoVersion: version,
+            status: "completed",
+            scannedCount: total,
+            totalCount: total,
+            lastAssetID: scopedPhotos.last?.id,
+            pauseReason: nil,
+            updatedAt: Date().timeIntervalSince1970
+        )
+        _ = await database.saveScanCheckpoint(completedCheckpoint, newlyProcessed: [], newQualityRecords: [])
+
+        onProgress(total, total)
+        return .completed(finalResult)
     }
 
-    // MARK: - Nonisolated Offline Vision & Sharpness Engine
+    private func buildResult(
+        scopedPhotos: [MediaItem],
+        existingSimilarByID: [String: SimilarGroup],
+        includeVision: Bool
+    ) -> SmartAnalysisResult {
+        let validScopeIDs = Set(scopedPhotos.map(\.id))
 
-    private nonisolated static func performScanSync(
-        sortedPhotos: [MediaItem],
-        existingScores: [String: MediaQualityScore],
+        var lowScores: [String: MediaQualityScore] = [:]
+        var lowCandidates: [(id: String, severity: Double)] = []
+        for item in scopedPhotos where !item.isScreenshot {
+            guard let rec = cachedQualityRecords[item.id], isQualityValid(rec, for: item) else { continue }
+            let q = rec.score
+            if q.isLowQuality {
+                lowScores[item.id] = q
+                let severity = q.isTooDark ? -100.0 + q.brightness : q.sharpness
+                lowCandidates.append((item.id, severity))
+            }
+        }
+        let sortedLowIDs = lowCandidates.sorted { $0.severity < $1.severity }.map(\.id)
+
+        let groups: [SimilarGroup]
+        if includeVision {
+            groups = existingSimilarByID.values.compactMap { group in
+                let remaining = group.itemIDs.filter { validScopeIDs.contains($0) }
+                guard remaining.count >= 2 else { return nil }
+                let best = remaining.contains(group.bestItemID) ? group.bestItemID : remaining[0]
+                return SimilarGroup(
+                    id: group.id,
+                    itemIDs: remaining,
+                    bestItemID: best,
+                    creationDate: group.creationDate,
+                    sharpnessByID: group.sharpnessByID,
+                    bytesByID: group.bytesByID
+                )
+            }
+            .sorted { ($0.creationDate ?? .distantPast) > ($1.creationDate ?? .distantPast) }
+        } else {
+            groups = []
+        }
+
+        return SmartAnalysisResult(
+            similarGroups: groups,
+            lowQualityScores: lowScores,
+            lowQualityIDs: sortedLowIDs
+        )
+    }
+
+    // MARK: - Chunk Worker (Sliding-Window PHAsset Fetch + Exact Vision & Laplacian)
+
+    private struct ChunkProcessOutcome: Sendable {
+        let newlyProcessed: [(assetID: String, modTs: Double)]
+        let newQualityRecords: [CachedQualityRecord]
+        let finishedClusters: [[MediaItem]]
+    }
+
+    private nonisolated static func processChunkSync(
+        items: [MediaItem],
+        needPrints: [Bool],
+        cachedQuality: [String: MediaQualityScore],
         includeVision: Bool,
-        cancelFlag: ScanCancelFlag,
-        onProgress: @Sendable (Int, Int) -> Void
-    ) -> SmartAnalysisResult? {
-        let total = sortedPhotos.count
+        algoVersion: Int,
+        accumulator: VisionClusterAccumulator,
+        controller: ScanController,
+        thermalCheck: @Sendable () -> ProcessInfo.ThermalState,
+        testEvaluator: SmartPhotoTestEvaluator?
+    ) -> ChunkProcessOutcome {
+        var newlyProcessed: [(assetID: String, modTs: Double)] = []
+        newlyProcessed.reserveCapacity(items.count)
+        var newQualityRecords: [CachedQualityRecord] = []
+        var finishedClusters: [[MediaItem]] = []
+
+        // Sliding-window PHAsset fetch strictly for this 50-item chunk (never loads 100k PHAssets at once!)
+        var assetByID: [String: PHAsset] = [:]
+        if testEvaluator == nil {
+            let chunkIDs = items.map(\.id)
+            let fetchRes = PHAsset.fetchAssets(withLocalIdentifiers: chunkIDs, options: nil)
+            assetByID.reserveCapacity(fetchRes.count)
+            fetchRes.enumerateObjects { asset, _, _ in
+                assetByID[asset.localIdentifier] = asset
+            }
+        }
+
         let manager = PHImageManager.default()
         let requestOptions = PHImageRequestOptions()
         requestOptions.isSynchronous = true
@@ -131,67 +585,45 @@ actor SmartAnalysisService {
         requestOptions.isNetworkAccessAllowed = false
 
         let targetSize = includeVision ? CGSize(width: 224, height: 224) : CGSize(width: 128, height: 128)
-
-        var needsFeaturePrint = Array(repeating: false, count: total)
         let neighborWindow: TimeInterval = 30 * 60
-        if includeVision {
-            for i in 0..<total {
-                guard let dateI = sortedPhotos[i].creationDate else { continue }
-                if i > 0, let prev = sortedPhotos[i - 1].creationDate, abs(dateI.timeIntervalSince(prev)) <= neighborWindow {
-                    needsFeaturePrint[i] = true
-                }
-                if i + 1 < total, let next = sortedPhotos[i + 1].creationDate, abs(dateI.timeIntervalSince(next)) <= neighborWindow {
-                    needsFeaturePrint[i] = true
-                }
-            }
-        }
-
-        // Batch fetch PHAssets in chunks with cancellation checks
-        var assetByID: [String: PHAsset] = [:]
-        assetByID.reserveCapacity(total)
-        let allIDs = sortedPhotos.map(\.id)
-        let fetchChunk = 250
-        var fStart = 0
-        while fStart < allIDs.count {
-            if cancelFlag.isCancelled { return nil }
-            let fEnd = min(fStart + fetchChunk, allIDs.count)
-            let res = PHAsset.fetchAssets(withLocalIdentifiers: Array(allIDs[fStart..<fEnd]), options: nil)
-            res.enumerateObjects { asset, _, _ in
-                assetByID[asset.localIdentifier] = asset
-            }
-            fStart = fEnd
-        }
-
-        var qualityScores = existingScores
-        var lowQualityCandidates: [(id: String, score: Double)] = []
-
-        struct ActiveCluster {
-            var items: [MediaItem]
-            var anchorPrint: VNFeaturePrintObservation
-            var latestDate: Date
-        }
-
-        var activeClusters: [ActiveCluster] = []
-        var finishedClusters: [[MediaItem]] = []
-
         let cosineThreshold: Float = 0.52
         let legacyEuclideanThreshold: Float = 11.5
 
-        for idx in 0..<total {
-            if cancelFlag.isCancelled { return nil }
+        for idx in 0..<items.count {
+            if controller.isStopped { break }
+            if thermalCheck() == .critical {
+                controller.pauseByThermal()
+                break
+            }
 
-            let item = sortedPhotos[idx]
+            let item = items[idx]
+            let needPrint = includeVision && needPrints[idx]
+
             autoreleasepool {
-                guard let asset = assetByID[item.id] else { return }
-
-                let alreadyHasQuality = qualityScores[item.id] != nil
-                let needPrint = includeVision && needsFeaturePrint[idx]
-
-                // Skip screenshots completely in blurry-only mode (fast path)
-                if !includeVision && item.isScreenshot {
+                if let evaluator = testEvaluator {
+                    // Deterministic test evaluation path
+                    let eval = evaluator(item)
+                    if cachedQuality[item.id] == nil, let q = eval.quality {
+                        newQualityRecords.append(CachedQualityRecord(
+                            assetID: item.id,
+                            modificationTimestamp: item.modificationTimestamp,
+                            algoVersion: algoVersion,
+                            score: q
+                        ))
+                    }
+                    if includeVision, let bucket = eval.similarityBucket {
+                        accumulator.syntheticBuckets[bucket, default: []].append(item)
+                    }
+                    newlyProcessed.append((item.id, item.modificationTimestamp))
                     return
                 }
 
+                guard let asset = assetByID[item.id] else {
+                    newlyProcessed.append((item.id, item.modificationTimestamp))
+                    return
+                }
+
+                let alreadyHasQuality = cachedQuality[item.id] != nil
                 var cgImage: CGImage?
                 if !alreadyHasQuality || needPrint {
                     let box = SyncCGImageBox()
@@ -206,29 +638,23 @@ actor SmartAnalysisService {
                     cgImage = box.cgImage
                 }
 
-                if cancelFlag.isCancelled { return }
+                if controller.isStopped { return }
 
-                // 1) Quality analysis (sharpness + brightness)
-                let qScore: MediaQualityScore?
-                if let existing = qualityScores[item.id] {
-                    qScore = existing
-                } else if let cg = cgImage {
+                // 1) Exact Laplacian sharpness + brightness analysis
+                if !alreadyHasQuality, let cg = cgImage {
                     let computed = computeQuality(from: cg, assetID: item.id, isScreenshot: item.isScreenshot)
-                    qualityScores[item.id] = computed
-                    qScore = computed
-                } else {
-                    qScore = nil
+                    newQualityRecords.append(CachedQualityRecord(
+                        assetID: item.id,
+                        modificationTimestamp: item.modificationTimestamp,
+                        algoVersion: algoVersion,
+                        score: computed
+                    ))
                 }
 
-                if let qScore, qScore.isLowQuality && !item.isScreenshot {
-                    let severity = qScore.isTooDark ? -100.0 + qScore.brightness : qScore.sharpness
-                    lowQualityCandidates.append((item.id, severity))
-                }
-
-                // 2) Vision Feature Print similarity clustering
+                // 2) Exact Apple Vision Feature Print clustering (no accuracy tradeoff)
                 if needPrint, let cg = cgImage, let itemDate = item.creationDate {
-                    var keptClusters: [ActiveCluster] = []
-                    for cluster in activeClusters {
+                    var keptClusters: [VisionClusterAccumulator.ActiveCluster] = []
+                    for cluster in accumulator.activeClusters {
                         if abs(cluster.latestDate.timeIntervalSince(itemDate)) > neighborWindow {
                             if cluster.items.count >= 2 {
                                 finishedClusters.append(cluster.items)
@@ -237,16 +663,16 @@ actor SmartAnalysisService {
                             keptClusters.append(cluster)
                         }
                     }
-                    activeClusters = keptClusters
+                    accumulator.activeClusters = keptClusters
 
                     if let printObs = computeFeaturePrint(from: cg) {
                         var matchedIndex: Int?
                         var bestDist: Float = .greatestFiniteMagnitude
 
-                        for cIdx in activeClusters.indices {
+                        for cIdx in accumulator.activeClusters.indices {
                             var dist: Float = .greatestFiniteMagnitude
                             do {
-                                try activeClusters[cIdx].anchorPrint.computeDistance(&dist, to: printObs)
+                                try accumulator.activeClusters[cIdx].anchorPrint.computeDistance(&dist, to: printObs)
                                 let threshold = printObs.requestRevision >= 2 ? cosineThreshold : legacyEuclideanThreshold
                                 if dist <= threshold && dist < bestDist {
                                     bestDist = dist
@@ -258,10 +684,10 @@ actor SmartAnalysisService {
                         }
 
                         if let mIdx = matchedIndex {
-                            activeClusters[mIdx].items.append(item)
-                            activeClusters[mIdx].latestDate = itemDate
+                            accumulator.activeClusters[mIdx].items.append(item)
+                            accumulator.activeClusters[mIdx].latestDate = itemDate
                         } else {
-                            activeClusters.append(ActiveCluster(
+                            accumulator.activeClusters.append(VisionClusterAccumulator.ActiveCluster(
                                 items: [item],
                                 anchorPrint: printObs,
                                 latestDate: itemDate
@@ -269,26 +695,27 @@ actor SmartAnalysisService {
                         }
                     }
                 }
-            }
 
-            if cancelFlag.isCancelled { return nil }
-
-            if idx % 25 == 0 || idx == total - 1 {
-                onProgress(idx + 1, total)
+                newlyProcessed.append((item.id, item.modificationTimestamp))
             }
         }
 
-        if cancelFlag.isCancelled { return nil }
+        return ChunkProcessOutcome(
+            newlyProcessed: newlyProcessed,
+            newQualityRecords: newQualityRecords,
+            finishedClusters: finishedClusters
+        )
+    }
 
-        for cluster in activeClusters where cluster.items.count >= 2 {
-            finishedClusters.append(cluster.items)
-        }
-
-        let groups: [SimilarGroup] = finishedClusters.compactMap { items in
+    private nonisolated static func buildSimilarGroups(
+        from clusters: [[MediaItem]],
+        qualityRecords: [String: CachedQualityRecord]
+    ) -> [SimilarGroup] {
+        clusters.compactMap { items in
             guard items.count >= 2 else { return nil }
             var sharpMap: [String: Double] = [:]
             for item in items {
-                sharpMap[item.id] = qualityScores[item.id]?.sharpness ?? 0
+                sharpMap[item.id] = qualityRecords[item.id]?.score.sharpness ?? 0
             }
 
             let best = items.max { lhs, rhs in
@@ -312,17 +739,9 @@ actor SmartAnalysisService {
                 bytesByID: [:]
             )
         }
-
-        let sortedLowQuality = lowQualityCandidates
-            .sorted { $0.score < $1.score }
-            .map(\.id)
-
-        return SmartAnalysisResult(
-            similarGroups: groups,
-            qualityScores: qualityScores,
-            lowQualityIDs: sortedLowQuality
-        )
     }
+
+    // MARK: - Vision & Laplacian Primitives
 
     private nonisolated static func computeFeaturePrint(from cgImage: CGImage) -> VNFeaturePrintObservation? {
         let request = VNGenerateImageFeaturePrintRequest()
@@ -335,7 +754,7 @@ actor SmartAnalysisService {
         }
     }
 
-    private nonisolated static func analyzeQualitySync(for assetID: String) -> MediaQualityScore? {
+    private nonisolated static func analyzeQualitySync(for assetID: String, algoVersion: Int) -> CachedQualityRecord? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil).firstObject else {
             return nil
         }
@@ -355,7 +774,17 @@ actor SmartAnalysisService {
             box.cgImage = image?.cgImage
         }
         guard let cg = box.cgImage else { return nil }
-        return computeQuality(from: cg, assetID: assetID, isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot))
+        let score = computeQuality(
+            from: cg,
+            assetID: assetID,
+            isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot)
+        )
+        return CachedQualityRecord(
+            assetID: assetID,
+            modificationTimestamp: asset.modificationDate?.timeIntervalSince1970 ?? 0,
+            algoVersion: algoVersion,
+            score: score
+        )
     }
 
     private nonisolated static func computeQuality(

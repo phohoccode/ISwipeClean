@@ -50,6 +50,45 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Run Release Gate Tests & 10k-100k Benchmarks (iOS Simulator -O)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcrun simctl list devices available
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devices in sorted(data.get('devices', {}).items(), reverse=True):
+              if 'iOS' not in runtime: continue
+              for d in devices:
+                  if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                      print(d['udid'])
+                      sys.exit(0)
+          ")
+          if [ -z "${SIM_UDID}" ]; then
+            echo "ERROR: No available iPhone simulator found"
+            exit 1
+          fi
+          echo "Using Simulator UDID: ${SIM_UDID}"
+          xcodebuild \
+            -project ISwipeClean.xcodeproj \
+            -scheme ISwipeClean \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+            -derivedDataPath build/TestDerivedData \
+            SWIFT_OPTIMIZATION_LEVEL="-O" \
+            ENABLE_TESTABILITY=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            test | tee build/test-output.log
+
+      - name: Upload Test & Benchmark Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-benchmark-report
+          path: build/test-output.log
+          retention-days: 30
+
       - name: Build unsigned Release app
         run: |
           xcodebuild \

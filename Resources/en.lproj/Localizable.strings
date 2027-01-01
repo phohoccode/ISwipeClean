@@ -186,3 +186,13 @@
 "similar.clean_all.confirm.title" = "Move all redundant photos to Trash?";
 "similar.clean_all.confirm.message" = "%d unselected photos will be staged in the Trash Basket (saving %@). You can still review them before final deletion.";
 "similar.clean_all.confirm.action" = "Stage %d Photos";
+
+/* Smart Scan Scope & Checkpointing */
+"smart.scope.30d" = "30 Days";
+"smart.scope.1y" = "1 Year";
+"smart.scope.all" = "All";
+"smart.action.pause" = "Pause";
+"smart.action.resume" = "Resume";
+"smart.paused.user" = "Paused (%d / %d photos)";
+"smart.paused.thermal" = "Paused: device warm (%d / %d)";
+"smart.paused.thermal_detail" = "Your iPhone is warm. Tap Resume once cool — your progress is safely saved.";

@@ -56,6 +56,11 @@ private final class VideoLoopObserver: NSObject, @unchecked Sendable {
 }
 
 @MainActor
+private enum VideoAudioSessionCache {
+    static var lastIsMuted: Bool?
+}
+
+@MainActor
 @Observable
 private final class CardVideoController {
     var player: AVPlayer?
@@ -72,7 +77,7 @@ private final class CardVideoController {
         }
 
         if activeAssetID == assetID, let player {
-            updateAudioSession(isMuted: isMuted)
+            updateAudioSessionIfNeeded(isMuted: isMuted)
             player.isMuted = isMuted
             player.play()
             return
@@ -91,7 +96,7 @@ private final class CardVideoController {
             guard self.activeAssetID == assetID, let playerItem else { return }
 
             let newPlayer = AVPlayer(playerItem: playerItem)
-            self.updateAudioSession(isMuted: isMuted)
+            self.updateAudioSessionIfNeeded(isMuted: isMuted)
             newPlayer.isMuted = isMuted
             newPlayer.actionAtItemEnd = .none
 
@@ -116,11 +121,13 @@ private final class CardVideoController {
     }
 
     func setMuted(_ isMuted: Bool) {
-        updateAudioSession(isMuted: isMuted)
+        updateAudioSessionIfNeeded(isMuted: isMuted)
         player?.isMuted = isMuted
     }
 
-    private func updateAudioSession(isMuted: Bool) {
+    private func updateAudioSessionIfNeeded(isMuted: Bool) {
+        guard VideoAudioSessionCache.lastIsMuted != isMuted else { return }
+        VideoAudioSessionCache.lastIsMuted = isMuted
         let session = AVAudioSession.sharedInstance()
         if isMuted {
             try? session.setCategory(.ambient, options: [.mixWithOthers])

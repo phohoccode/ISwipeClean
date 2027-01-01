@@ -275,10 +275,16 @@ struct CompareSheetView: View {
 
         Task {
             if !first.isVideo {
-                firstSharpness = await SmartAnalysisService.shared.sharpnessScore(for: first.id)
+                firstSharpness = await SmartAnalysisService.shared.sharpnessScore(
+                    for: first.id,
+                    modificationTimestamp: first.modificationTimestamp
+                )
             }
             if !second.isVideo {
-                secondSharpness = await SmartAnalysisService.shared.sharpnessScore(for: second.id)
+                secondSharpness = await SmartAnalysisService.shared.sharpnessScore(
+                    for: second.id,
+                    modificationTimestamp: second.modificationTimestamp
+                )
             }
         }
     }

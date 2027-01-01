@@ -122,6 +122,12 @@ struct TrashBasketView: View {
                 }
             }
             .sensoryFeedback(.impact(weight: .light), trigger: hapticTrigger)
+            .task(id: library.trashCount) {
+                let initialBatch = Array(library.pendingTrashIDs.prefix(48))
+                if !initialBatch.isEmpty {
+                    await library.photoService.prefetchAssetsAsync(for: initialBatch)
+                }
+            }
         }
     }
 
@@ -347,6 +353,7 @@ private struct TrashThumbnailCell: View {
                 library.mediaLoader.cancelRequest(requestID)
                 requestID = PHInvalidImageRequestID
             }
+            thumbnail = nil
         }
     }
 

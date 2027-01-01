@@ -10,19 +10,19 @@ struct StatsView: View {
     @State private var showSettings = false
 
     private var videoCount: Int {
-        library.allItems.reduce(0) { $0 + ($1.isVideo ? 1 : 0) }
+        library.counters.videoCount
     }
 
     private var screenshotCount: Int {
-        library.allItems.reduce(0) { $0 + ($1.isScreenshot ? 1 : 0) }
+        library.counters.screenshotCount
     }
 
     private var favoriteCount: Int {
-        library.allItems.reduce(0) { $0 + ($1.isFavorite ? 1 : 0) }
+        library.counters.favoriteCount
     }
 
     private var regularPhotoCount: Int {
-        max(0, library.allItems.count - videoCount - screenshotCount)
+        library.counters.regularPhotoCount
     }
 
     var body: some View {

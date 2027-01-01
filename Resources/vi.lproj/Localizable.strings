@@ -186,3 +186,13 @@
 "similar.clean_all.confirm.title" = "Đưa toàn bộ ảnh trùng vào Giỏ xóa?";
 "similar.clean_all.confirm.message" = "%d ảnh không được chọn giữ sẽ chuyển vào Giỏ chờ xóa (tiết kiệm %@). Bạn vẫn có thể xem lại trước khi xóa thật.";
 "similar.clean_all.confirm.action" = "Đưa %d ảnh vào Giỏ xóa";
+
+/* Smart Scan Scope & Checkpointing */
+"smart.scope.30d" = "30 ngày";
+"smart.scope.1y" = "1 năm";
+"smart.scope.all" = "Tất cả";
+"smart.action.pause" = "Tạm dừng";
+"smart.action.resume" = "Tiếp tục";
+"smart.paused.user" = "Đã tạm dừng (%d / %d ảnh)";
+"smart.paused.thermal" = "Tạm dừng do máy nóng (%d / %d)";
+"smart.paused.thermal_detail" = "Thiết bị đang nóng. Hãy đợi máy mát rồi bấm Tiếp tục — tiến độ đã được lưu an toàn.";

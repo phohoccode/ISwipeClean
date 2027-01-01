@@ -13,8 +13,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "2.0.2"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "2.1.0"
+    CURRENT_PROJECT_VERSION: "8"
     TARGETED_DEVICE_FAMILY: "1,2"
     GENERATE_INFOPLIST_FILE: NO
     CODE_SIGN_STYLE: Automatic
@@ -44,12 +44,31 @@ targets:
           - "$(inherited)"
           - "@executable_path/Frameworks"
 
+  ISwipeCleanTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/ISwipeCleanTests
+    dependencies:
+      - target: ISwipeClean
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.phohoccode.iswipeclean.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ISwipeClean.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ISwipeClean"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
 schemes:
   ISwipeClean:
     build:
       targets:
         ISwipeClean: all
+        ISwipeCleanTests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - ISwipeCleanTests
     archive:
       config: Release

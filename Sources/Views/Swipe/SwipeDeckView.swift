@@ -98,8 +98,8 @@ struct SwipeDeckView: View {
                 ZoomPreviewSheet(item: item, onRestoreFromTrash: nil)
             }
             .sheet(isPresented: $showCompareSheet) {
-                if deckVM.deck.count >= 2 {
-                    CompareSheetView(first: deckVM.deck[0], second: deckVM.deck[1]) { resolution in
+                if let first = deckVM.topCard, let second = deckVM.secondCard {
+                    CompareSheetView(first: first, second: second) { resolution in
                         deckVM.resolveCompare(resolution, library: library)
                         if library.hapticsEnabled {
                             commitHapticTrigger &+= 1
@@ -131,7 +131,7 @@ struct SwipeDeckView: View {
                             .truncationMode(.tail)
                         Text("·")
                             .foregroundStyle(.secondary)
-                        Text("\(deckVM.deck.count)")
+                        Text("\(deckVM.remainingCount)")
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
@@ -226,13 +226,13 @@ struct SwipeDeckView: View {
                             isVideoActive: isTabActive && depth == 0 && deckVM.inspectedItem == nil && throwingCardID == nil,
                             isPlayingLivePhoto: isPlayingLive,
                             isMuted: deckVM.isMuted,
-                            canCompare: deckVM.deck.count >= 2,
+                            canCompare: deckVM.remainingCount >= 2,
                             dragOffset: isMovingTopCard ? cardOffset : .zero,
                             cardSize: cardSize,
                             onToggleMute: { deckVM.isMuted.toggle() },
                             onCompare: {
                                 flushPendingThrowIfNeeded()
-                                if deckVM.deck.count >= 2 {
+                                if deckVM.remainingCount >= 2 {
                                     showCompareSheet = true
                                 }
                             },

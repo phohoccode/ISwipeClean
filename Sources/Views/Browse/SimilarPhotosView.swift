@@ -15,49 +15,79 @@ struct SimilarPhotosView: View {
     @State private var showCleanAllConfirm = false
     @State private var hapticTrigger = 0
 
+    private var isScanningSimilar: Bool {
+        library.smartScanProgress.isScanning && library.smartScanProgress.kind == .similar
+    }
+
+    private var isPausedSimilar: Bool {
+        library.smartScanProgress.isPaused && library.smartScanProgress.kind == .similar
+    }
+
     var body: some View {
         NavigationStack {
-            Group {
-                if library.smartScanProgress.isScanning && library.smartScanProgress.kind == .similar {
-                    scanningView
-                } else if library.similarGroups.isEmpty {
-                    emptyView
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 16) {
-                            summaryHeaderCard
-
-                            ForEach(library.similarGroups) { group in
-                                SimilarGroupCard(
-                                    group: group,
-                                    keepIDs: keepIDs(for: group),
-                                    onToggleKeep: { assetID in
-                                        toggleKeep(assetID, in: group)
-                                    },
-                                    onInspect: { item in
-                                        inspectedItem = item
-                                    },
-                                    onCleanGroup: {
-                                        cleanGroup(group)
-                                    }
-                                )
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 10)
-                        .padding(.bottom, 24)
-                    }
-                    .safeAreaInset(edge: .bottom) {
-                        cleanAllFloatingBar
+            VStack(spacing: 0) {
+                Picker(
+                    "",
+                    selection: Binding(
+                        get: { library.smartScanScope },
+                        set: { library.smartScanScope = $0 }
+                    )
+                ) {
+                    ForEach(SmartScanScope.allCases) { scope in
+                        Text(l10n.t(scope.localizationKey)).tag(scope)
                     }
                 }
+                .pickerStyle(.segmented)
+                .disabled(isScanningSimilar)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+
+                Group {
+                    if isScanningSimilar {
+                        scanningView
+                    } else if isPausedSimilar {
+                        pausedView
+                    } else if library.similarGroups.isEmpty {
+                        emptyView
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 16) {
+                                summaryHeaderCard
+
+                                ForEach(library.similarGroups) { group in
+                                    SimilarGroupCard(
+                                        group: group,
+                                        keepIDs: keepIDs(for: group),
+                                        onToggleKeep: { assetID in
+                                            toggleKeep(assetID, in: group)
+                                        },
+                                        onInspect: { item in
+                                            inspectedItem = item
+                                        },
+                                        onCleanGroup: {
+                                            cleanGroup(group)
+                                        }
+                                    )
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 6)
+                            .padding(.bottom, 24)
+                        }
+                        .safeAreaInset(edge: .bottom) {
+                            cleanAllFloatingBar
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle(l10n.t("similar.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if !(library.smartScanProgress.isScanning && library.smartScanProgress.kind == .similar) {
+                    if !isScanningSimilar {
                         Button {
                             library.runSimilarScan(force: true)
                         } label: {
@@ -73,7 +103,7 @@ struct SimilarPhotosView: View {
                 }
             }
             .onAppear {
-                if !library.hasCompletedSimilarScan && !(library.smartScanProgress.isScanning && library.smartScanProgress.kind == .similar) {
+                if !library.hasCompletedSimilarScan && !isScanningSimilar && !isPausedSimilar {
                     library.runSimilarScan()
                 }
             }
@@ -212,20 +242,111 @@ struct SimilarPhotosView: View {
                 .tint(.accentColor)
                 .padding(.horizontal, 44)
 
-            Button {
-                library.cancelSmartScan()
-                dismiss()
-            } label: {
-                Text(l10n.t("common.cancel"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 10)
-                    .contentShape(.capsule)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+            HStack(spacing: 12) {
+                Button {
+                    library.pauseSmartScan()
+                } label: {
+                    Label(l10n.t("smart.action.pause"), systemImage: "pause.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                        .contentShape(.capsule)
+                        .glassEffect(.regular.tint(.orange.opacity(0.16)).interactive(), in: .capsule)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    library.cancelSmartScan()
+                    dismiss()
+                } label: {
+                    Text(l10n.t("common.cancel"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 10)
+                        .contentShape(.capsule)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
             .padding(.top, 8)
+
+            Spacer()
+        }
+        .padding(24)
+    }
+
+    private var pausedView: some View {
+        let isThermal = library.smartScanProgress.pauseReason == .thermalCritical
+        return VStack(spacing: 18) {
+            Spacer()
+
+            ZStack {
+                Circle()
+                    .fill((isThermal ? Color.orange : Color.accentColor).opacity(0.14))
+                    .frame(width: 88, height: 88)
+                Image(systemName: isThermal ? "thermometer.high" : "pause.circle.fill")
+                    .font(.system(size: 38, weight: .semibold))
+                    .foregroundStyle(isThermal ? .orange : Color.accentColor)
+            }
+
+            VStack(spacing: 8) {
+                Text(l10n.t(
+                    isThermal ? "smart.paused.thermal" : "smart.paused.user",
+                    library.smartScanProgress.scanned,
+                    library.smartScanProgress.total
+                ))
+                .font(.headline.weight(.bold))
+                .monospacedDigit()
+                .multilineTextAlignment(.center)
+
+                if isThermal {
+                    Text(l10n.t("smart.paused.thermal_detail"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 20)
+                }
+            }
+
+            ProgressView(value: library.smartScanProgress.fraction)
+                .tint(isThermal ? .orange : .accentColor)
+                .padding(.horizontal, 44)
+
+            HStack(spacing: 12) {
+                Button {
+                    library.resumeSmartScan()
+                } label: {
+                    Label(l10n.t("smart.action.resume"), systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 18)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+
+                Button {
+                    library.cancelSmartScan()
+                    dismiss()
+                } label: {
+                    Text(l10n.t("common.cancel"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .contentShape(.capsule)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.top, 6)
 
             Spacer()
         }
@@ -406,6 +527,9 @@ private struct SimilarGroupCard: View {
         }
         .padding(14)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .task(id: group.id) {
+            await library.photoService.prefetchAssetsAsync(for: group.itemIDs)
+        }
     }
 }
 
@@ -507,6 +631,7 @@ private struct SimilarPhotoTile: View {
                 library.mediaLoader.cancelRequest(requestID)
                 requestID = PHInvalidImageRequestID
             }
+            thumbnail = nil
         }
     }
 
