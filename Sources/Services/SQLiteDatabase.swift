@@ -659,7 +659,6 @@ actor SQLiteDatabase {
 
         guard !stale.isEmpty else { return 0 }
         let ok = inTransaction {
-            guard let db else { return false }
             var delStmt: OpaquePointer?
             defer { sqlite3_finalize(delStmt) }
             guard sqlite3_prepare_v2(db, "DELETE FROM asset_sizes WHERE asset_id = ?;", -1, &delStmt, nil) == SQLITE_OK else {
@@ -780,7 +779,6 @@ actor SQLiteDatabase {
         sqlite3_finalize(stmt)
 
         return inTransaction {
-            guard let db else { return false }
             if !staleQuality.isEmpty {
                 var delStmt: OpaquePointer?
                 defer { sqlite3_finalize(delStmt) }
